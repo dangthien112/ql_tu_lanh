@@ -15,6 +15,7 @@ import {
   Lock,
   RefreshCw,
   Shuffle,
+  History,
 } from 'lucide-react';
 import Modal from '../components/Modal';
 
@@ -59,6 +60,11 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
   const [rotReason, setRotReason] = useState('');
   const [rotLoading, setRotLoading] = useState(false);
   const [rotError, setRotError] = useState('');
+
+  // History modal state
+  const [historyModalOpen, setHistoryModalOpen] = useState(false);
+  const [historyList, setHistoryList] = useState([]);
+  const [historyFridgeId, setHistoryFridgeId] = useState('');
 
   const [search, setSearch] = useState('');
   const [schoolFilter, setSchoolFilter] = useState('');
@@ -350,6 +356,24 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
     }
   };
 
+  // --- History (Lịch sử luân chuyển) ---
+  const openHistory = async (fridge) => {
+    setHistoryFridgeId(fridge.id);
+    try {
+      const data = await apiRef.current.fridges.history(fridge.id);
+      setHistoryList(data || []);
+    } catch {
+      setHistoryList([]);
+    }
+    setHistoryModalOpen(true);
+  };
+
+  const closeHistory = () => {
+    setHistoryModalOpen(false);
+    setHistoryFridgeId('');
+    setHistoryList([]);
+  };
+
   // --- Open image lightbox ---
   const openImageLightbox = (imgPath) => {
     setImageModalSrc(`app-img://${encodeURIComponent(imgPath)}`);
@@ -449,6 +473,13 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
                   title={lockEnabled ? 'Đang khóa: không thể luân chuyển' : 'Luân chuyển tủ'}
                 >
                   <Shuffle className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={() => openHistory(f)}
+                  className="p-2 rounded-lg transition-colors"
+                  title="Xem lịch sử luân chuyển"
+                >
+                  <History className="w-4 h-4" />
                 </button>
               </div>
             </td>
@@ -840,6 +871,110 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
             />
           </div>
         </div>
+      )}
+
+      {/* Rotation Modal */}
+      {rotationModalOpen && rotatingFridge && (
+        <Modal
+          title={`Luuan chuyen tu ${rotatingFridge.qr_code}`}
+          maxWidth="max-w-2sm"
+          onClose={closeRotationForm}
+          footer={
+            <>
+              <button onClick={closeRotationForm} className="px-4 py-2 text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200">
+                Huy
+              </button>
+              <button
+                onClick={handleRotation}
+                disabled={rotLoading}
+                className={`px-4 py-2 rounded-lg font-medium ${
+                  rotLoading ? 'bg-slate-300 text-slate-500 cursor-not-allowed' : 'bg-yellow-600 text-white hover:bg-yellow-700'
+                }`}
+              >
+                {rotLoading ? 'Dang xu ly...' : 'Ket thuc'}
+              </button>
+            </>
+          }
+        >
+          <div className="space-y-4">
+            {rotError && (
+              <div className="mb-3 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">{rotError}</div>
+            )}
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Truong dich</label>
+              <select
+                value={rotTargetSchoolId}
+                onChange={(e) => setRotTargetSchoolId(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                disabled={rotLoading}
+              >
+                <option value="">-- Chon truong --</option>
+                {schools.map((s) => (
+                  <option key={s.id} value={s.id} selected={s.id === rotatingFridge.school_id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Ngay luan chuyen</label>
+              <input
+                type="date"
+                value={rotDate}
+                onChange={(e) => setRotDate(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                disabled={rotLoading}
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Ly do</label>
+              <textarea
+                value={rotReason}
+                onChange={(e) => setRotReason(e.target.value)}
+                rows={3}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                disabled={rotLoading}
+                placeholder="Ly do luan chuyen (tuy chon)"
+              ></textarea>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* History Modal */}
+      {historyModalOpen && historyFridgeId && (
+        <Modal
+          title={`Lich su luan chuyen - TU ${historyFridgeId}`}
+          maxWidth="max-w-lg"
+          onClose={closeHistory}
+        >
+          <div className="max-h-96 overflow-y-auto">
+            {historyList.length === 0 ? (
+              <p className="text-slate-500 text-center py-4">Chua co lan luan chuyen nao.</p>
+            ) : (
+              <table className="min-w-full divide-y divide-slate-200">
+                <thead className="bg-slate-50 sticky top-0">
+                  <tr>
+                    <th className="px-4 py-2 text-left text-xs font-medium text-slate-500 uppercase">Ngay</th>
+                    <th className="px-4 py-2 text-left text-xs font-medium text-slate-500 uppercase">Tu truong</th>
+                    <th className="px-4 py-2 text-left text-xs font-medium text-slate-500 uppercase">Den truong</th>
+                    <th className="px-4 py-2 text-left text-xs font-medium text-slate-500 uppercase">Ly do</th>
+                  </tr>
+                </thead>
+                <tbody className="bg-white divide-y divide-slate-200">
+                  {historyList.map((h, idx) => (
+                    <tr key={h.id} className="hover:bg-slate-50">
+                      <td className="px-4 py-2 text-sm">{h.rotation_date}</td>
+                      <td className="px-4 py-2 text-sm text-slate-600">{h.from_school_name || '-'}</td>
+                      <td className="px-4 py-2 text-sm font-medium text-blue-600">{h.to_school_name || '-'}</td>
+                      <td className="px-4 py-2 text-sm text-slate-500">{h.reason || '-'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </Modal>
       )}
 
       {/* Rotation (Luân chuyển) Modal */}
