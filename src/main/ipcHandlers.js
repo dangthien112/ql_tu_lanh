@@ -140,76 +140,123 @@ async function handleFridgeImages(db, id, data, newQr, newSchoolId) {
   return { qrPath, frPath };
 }
 
-/** Đọc mã QR từ ảnh base64: dùng zxing-wasm với tryHarder, tryRotate, tryInvert */
+/** Đọc mã QR từ ảnh base64: dùng zxing-wasm chuẩn Electron (WASM local, RGBA 4 kênh, crop nếu cần) */
 async function decodeQrFromBase64(base64) {
   const raw = String(base64 || '').replace(/^data:.*?;base64,/, '');
   const buf = Buffer.from(raw, 'base64');
   if (!buf.length) return { ok: false, message: 'Không đọc được dữ liệu ảnh.' };
 
+  // 1. Khởi tạo zxing-wasm với file .wasm local (quan trọng cho Electron)
+  let readBarcodesFromImageData;
   try {
-    const { readBarcodesFromImageData } = await import('zxing-wasm/reader');
+    const zxingModule = await import('zxing-wasm/reader');
+    readBarcodesFromImageData = zxingModule.readBarcodesFromImageData;
     
-    // Lần đầu: đọc trực tiếp từ toàn bộ ảnh
-    const result = await tryDecodeWithZxing(buf, readBarcodesFromImageData);
-    if (result) return { ok: true, code: result };
-    
-    // Lần hai: cắt vùng trung tâm 60% nếu QR nằm ở góc
-    const centerResult = await tryDecodeCenterRegion(buf, readBarcodesFromImageData);
-    if (centerResult) return { ok: true, code: centerResult };
-    
-    return { ok: true, code: null };
+    const fs = require('fs');
+    const path = require('path');
+    const wasmPath = path.join(__dirname, '..', '..', 'node_modules', 'zxing-wasm', 'dist', 'reader', 'zxing_reader.wasm');
+    if (fs.existsSync(wasmPath)) {
+      const wasmBinary = fs.readFileSync(wasmPath);
+      await zxingModule.prepareZXingModule({ overrides: { wasmBinary } });
+      console.log('[QR] zxing-wasm initialized with local WASM:', wasmPath);
+    } else {
+      console.warn('[QR] WASM file not found at:', wasmPath, '- using default CDN load');
+    }
   } catch (e) {
-    console.error('QR decode error:', e);
-    return { ok: false, message: 'Lỗi khi đọc mã QR: ' + (e.message || e) };
+    console.error('[QR] Failed to init zxing-wasm:', e);
+    return { ok: false, message: 'Lỗi khởi tạo bộ đọc QR: ' + e.message };
   }
+
+  // 2. Thử quét toàn ảnh
+  const result = await tryDecodeWithZxing(buf, readBarcodesFromImageData, 'full');
+  if (result) return { ok: true, code: result };
+
+  // 3. Thử crop 50% trung tâm + resize 1000px
+  const centerResult = await tryDecodeCenterRegion(buf, readBarcodesFromImageData);
+  if (centerResult) return { ok: true, code: centerResult };
+
+  return { ok: true, code: null };
 }
 
-/** Thử giải mã QR từ toàn bộ ảnh với zxing-wasm */
-async function tryDecodeWithZxing(buffer, readBarcodesFromImageData) {
+/** Quét QR từ buffer ảnh với sharp -> RGBA 4 kênh chuẩn */
+async function tryDecodeWithZxing(buffer, readBarcodesFromImageData, label) {
   try {
+    // sharp: rotate theo EXIF, ensureAlpha để chắc chắn 4 kênh RGBA
     const { data, info } = await sharp(buffer)
-      .ensureAlpha()
+      .rotate()                    // tự xoay theo EXIF
+      .ensureAlpha()               // đảm bảo 4 kênh (RGBA)
       .raw()
       .toBuffer({ resolveWithObject: true });
-    
+
+    // Log kích thước & kênh màu
+    console.log(`[QR:${label}] Image: ${info.width}x${info.height}, channels: ${info.channels}, bytes: ${data.length}, expected: ${info.width * info.height * 4}`);
+
+    // Kiểm tra data.length === width * height * 4
+    if (data.length !== info.width * info.height * 4) {
+      console.warn(`[QR:${label}] Channel mismatch! data.length=${data.length}, expected=${info.width * info.height * 4}`);
+    }
+
+    // Truyền Uint8ClampedArray view đúng byteOffset/byteLength
+    const rgba = new Uint8ClampedArray(data.buffer, data.byteOffset, data.byteLength);
+
     const results = await readBarcodesFromImageData(
-      { data: new Uint8ClampedArray(data), width: info.width, height: info.height },
+      { data: rgba, width: info.width, height: info.height },
       { tryHarder: true, tryRotate: true, tryInvert: true, formats: ['QRCode'] }
     );
-    
+
     if (results && results.length > 0) {
+      console.log(`[QR:${label}] Found:`, results[0].text);
       return results[0].text;
     }
+    console.log(`[QR:${label}] No barcode found`);
     return null;
-  } catch {
+  } catch (e) {
+    console.error(`[QR:${label}] Decode error:`, e);
     return null;
   }
 }
 
-/** Thử giải mã QR từ vùng trung tâm 60% ảnh (cho tem QR chụp xa) */
+/** Crop 50% vùng trung tâm, resize 1000px, quét lại */
 async function tryDecodeCenterRegion(buffer, readBarcodesFromImageData) {
   try {
+    // Lấy info gốc để tính crop
+    const metadata = await sharp(buffer).rotate().metadata();
+    const { width: w, height: h } = metadata;
+    
+    const cropW = Math.floor(w * 0.5);
+    const cropH = Math.floor(h * 0.5);
+    const left = Math.floor((w - cropW) / 2);
+    const top = Math.floor((h - cropH) / 2);
+
     const { data, info } = await sharp(buffer)
+      .rotate()
       .ensureAlpha()
-      .extract({
-        left: Math.floor(info.width * 0.2),
-        top: Math.floor(info.height * 0.2),
-        width: Math.floor(info.width * 0.6),
-        height: Math.floor(info.height * 0.6),
-      })
+      .extract({ left, top, width: cropW, height: cropH })
+      .resize({ width: 1000, withoutEnlargement: true })
       .raw()
       .toBuffer({ resolveWithObject: true });
-    
+
+    console.log(`[QR:center] Cropped: ${info.width}x${info.height}, channels: ${info.channels}, bytes: ${data.length}`);
+
+    if (data.length !== info.width * info.height * 4) {
+      console.warn(`[QR:center] Channel mismatch!`);
+    }
+
+    const rgba = new Uint8ClampedArray(data.buffer, data.byteOffset, data.byteLength);
+
     const results = await readBarcodesFromImageData(
-      { data: new Uint8ClampedArray(data), width: info.width, height: info.height },
+      { data: rgba, width: info.width, height: info.height },
       { tryHarder: true, tryRotate: true, tryInvert: true, formats: ['QRCode'] }
     );
-    
+
     if (results && results.length > 0) {
+      console.log(`[QR:center] Found:`, results[0].text);
       return results[0].text;
     }
+    console.log(`[QR:center] No barcode found`);
     return null;
-  } catch {
+  } catch (e) {
+    console.error('[QR:center] Decode error:', e);
     return null;
   }
 }
