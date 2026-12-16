@@ -25,6 +25,28 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  // Form state
+  const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [formSchoolId, setFormSchoolId] = useState('');
+  const [formQrCode, setFormQrCode] = useState('');
+  const [formTypeId, setFormTypeId] = useState('');
+  const [formDeliveryDate, setFormDeliveryDate] = useState('');
+  const [formNotes, setFormNotes] = useState('');
+  const [formQrImageBase64, setFormQrImageBase64] = useState(null);
+  const [formQrImagePreview, setFormQrImagePreview] = useState('');
+  const [formFridgeImageBase64, setFormFridgeImageBase64] = useState(null);
+  const [formFridgeImagePreview, setFormFridgeImagePreview] = useState('');
+  const [qrReadResult, setQrReadResult] = useState(null);
+  const [qrReading, setQrReading] = useState(false);
+  const [qrUploadError, setQrUploadError] = useState('');
+  const [fridgeUploadPending, setFridgeUploadPending] = useState(false);
+  const [fridgeUploadError, setFridgeUploadError] = useState('');
+
+  // Image lightbox
+  const [imageModalOpen, setImageModalOpen] = useState(false);
+  const [imageModalSrc, setImageModalSrc] = useState('');
+
   const [search, setSearch] = useState('');
   const [schoolFilter, setSchoolFilter] = useState('');
   const [typeFilter, setTypeFilter] = useState('');

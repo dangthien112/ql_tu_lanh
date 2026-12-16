@@ -47,6 +47,8 @@ function createWindow() {
 
   if (DEV_SERVER_URL) {
     win.loadURL(DEV_SERVER_URL);
+    // Mở DevTools tự động ở dev mode để dễ debug
+    win.webContents.openDevTools();
   } else {
     win.loadFile(path.join(__dirname, '..', '..', 'dist', 'renderer', 'index.html'));
   }
