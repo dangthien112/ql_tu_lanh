@@ -13,6 +13,8 @@ import {
   AlertTriangle,
   CheckCircle,
   Lock,
+  RefreshCw,
+  Shuffle,
 } from 'lucide-react';
 import Modal from '../components/Modal';
 
@@ -48,6 +50,15 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
   // Image lightbox
   const [imageModalOpen, setImageModalOpen] = useState(false);
   const [imageModalSrc, setImageModalSrc] = useState('');
+
+  // Rotation modal state
+  const [rotationModalOpen, setRotationModalOpen] = useState(false);
+  const [rotatingFridge, setRotatingFridge] = useState(null);
+  const [rotTargetSchoolId, setRotTargetSchoolId] = useState('');
+  const [rotDate, setRotDate] = useState('');
+  const [rotReason, setRotReason] = useState('');
+  const [rotLoading, setRotLoading] = useState(false);
+  const [rotError, setRotError] = useState('');
 
   const [search, setSearch] = useState('');
   const [schoolFilter, setSchoolFilter] = useState('');
@@ -285,6 +296,60 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
     else alert(result?.message || 'Không thể xóa.');
   };
 
+  // --- Rotation (Luân chuyển) ---
+  const openRotationForm = (fridge) => {
+    setRotatingFridge(fridge);
+    setRotTargetSchoolId('');
+    setRotDate(new Date().toISOString().split('T')[0]);
+    setRotReason('');
+    setRotError('');
+    setRotationModalOpen(true);
+  };
+
+  const closeRotationForm = () => {
+    setRotationModalOpen(false);
+    setRotatingFridge(null);
+  };
+
+  const handleRotation = async () => {
+    if (!rotatingFridge) return;
+    if (!rotTargetSchoolId) {
+      setRotError('Vui lòng chọn trường đích.');
+      return;
+    }
+    if (!rotDate) {
+      setRotError('Vui lòng chọn ngày luân chuyển.');
+      return;
+    }
+    if (rotTargetSchoolId === String(rotatingFridge.school_id || '')) {
+      setRotError('Trường đích trùng với trường hiện tại.');
+      return;
+    }
+
+    setRotLoading(true);
+    setRotError('');
+
+    const payload = {
+      targetSchoolId: Number(rotTargetSchoolId),
+      rotationDate: rotDate,
+      reason: rotReason.trim() || null,
+    };
+
+    try {
+      const result = await apiRef.current.fridges.transfer(rotatingFridge.id, payload);
+      if (result?.ok) {
+        closeRotationForm();
+        loadFridges();
+      } else {
+        setRotError(result?.message || 'Lỗi khi luân chuyển tủ.');
+      }
+    } catch (e) {
+      setRotError('Lỗi kết nối: ' + (e?.message || e));
+    } finally {
+      setRotLoading(false);
+    }
+  };
+
   // --- Open image lightbox ---
   const openImageLightbox = (imgPath) => {
     setImageModalSrc(`app-img://${encodeURIComponent(imgPath)}`);
@@ -372,6 +437,18 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
                   title={lockEnabled ? 'Đang khóa: không thể xóa' : 'Xóa'}
                 >
                   <Trash2 className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={() => openRotationForm(f)}
+                  disabled={lockEnabled}
+                  className={`p-2 rounded-lg transition-colors ${
+                    lockEnabled
+                      ? 'text-slate-300 cursor-not-allowed opacity-50'
+                      : 'text-yellow-600 hover:bg-yellow-50 hover:text-yellow-700'
+                  }`}
+                  title={lockEnabled ? 'Đang khóa: không thể luân chuyển' : 'Luân chuyển tủ'}
+                >
+                  <Shuffle className="w-4 h-4" />
                 </button>
               </div>
             </td>
@@ -763,6 +840,88 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
             />
           </div>
         </div>
+      )}
+
+      {/* Rotation (Luân chuyển) Modal */}
+      {rotationModalOpen && (
+        <Modal
+          title={`Luân chuyển tủ ${rotatingFridge?.qr_code || ''}`}
+          maxWidth="max-w-2xl"
+          onClose={closeRotationForm}
+          footer={
+            <>
+              <button onClick={closeRotationForm} className="px-4 py-2 text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200">
+                Hủy
+              </button>
+              <button
+                onClick={handleRotation}
+                disabled={rotLoading}
+                className={`px-4 py-2 rounded-lg font-medium ${
+                  rotLoading ? 'bg-slate-300 text-slate-500 cursor-not-allowed' : 'bg-yellow-600 text-white hover:bg-yellow-700'}
+                }`}
+              >
+                {rotLoading ? 'Đang xử lý...' : 'Luân chuyển'}
+              </button>
+            </>
+          }
+        >
+          <div className="space-y-5">
+            <p className="text-sm text-slate-600">
+              Chuyển tủ QR {rotatingFridge.qr_code || ''} khỏi trường hiện tại sang trường mới.
+            </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Trường đích</label>
+                <select
+                  value={rotTargetSchoolId}
+                  onChange={(e) => setRotTargetSchoolId(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  disabled={rotLoading}
+                >
+                  <option value="">-- Chọn trường --</option>
+                  {schools.map((s) => (
+                    <option key={s.id} value={s.id} selected={s.id === rotatingFridge.school_id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+                {rotTargetSchoolId === rotatingFridge.school_id && (
+                  <p className="mt-1 text-xs text-red-500">Trùng với trường hiện tại.</p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Ngày luân chuyển</label>
+                <input
+                  type="date"
+                  value={rotDate}
+                  onChange={(e) => setRotDate(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  disabled={rotLoading}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">Lý do</label>
+              <textarea
+                value={rotReason}
+                onChange={(e) => setRotReason(e.target.value)}
+                rows={3}
+                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                disabled={rotLoading}
+                placeholder="Lý do luân chuyển (tùy chọn)"
+              ></textarea>
+            </div>
+
+            {rotError && (
+              <div className="mb-3 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
+                {rotError}
+              </div>
+            )}
+          </div>
+        </Modal>
       )}
     </div>
   );
