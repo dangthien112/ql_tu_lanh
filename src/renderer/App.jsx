@@ -87,13 +87,14 @@ export default function App() {
         </div>
       </main>
 
-      {/* Settings Modal */}
-      <SettingsModal
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        lockEnabled={lockEnabled}
-        onToggleLock={toggleLock}
-      />
+      {/* Settings Modal - chỉ render khi settingsOpen là true */}
+      {settingsOpen && (
+        <SettingsModal
+          onClose={() => setSettingsOpen(false)}
+          lockEnabled={lockEnabled}
+          onToggleLock={toggleLock}
+        />
+      )}
     </div>
   );
 }
