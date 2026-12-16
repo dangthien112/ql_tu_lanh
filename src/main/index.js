@@ -1,0 +1,91 @@
+/**
+ * Main process của Electron:
+ * - Tạo cửa sổ chính (contextIsolation: BẬT, nodeIntegration: TẮT)
+ * - Load renderer từ Vite dev server (dev) hoặc file build (prod)
+ * - Đăng ký protocol app-img:// để renderer hiển thị ảnh từ thư mục uploads/
+ * - Đăng ký IPC handlers (fridges, schools, types, stats, settings, ...)
+ */
+const fs = require('node:fs');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { app, BrowserWindow, shell, protocol, net, ipcMain } = require('electron');
+const { initDatabase, getDataRoot, getUploadsDir } = require('./db');
+const { registerIpcHandlers } = require('./ipcHandlers');
+
+// Dev: Vite server; Prod: file build
+const DEV_SERVER_URL = process.env.ELECTRON_START_URL;
+
+// ⚠️ BẮT BUỘC gọi TRƯỚC app.whenReady() - không gọi sau này sẽ báo lỗi
+// "protocol.registerSchemesAsPrivileged should be called before app is ready"
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'app-img',
+    privileges: { supportFetchAPI: true, stream: true, standard: true, secure: true },
+  },
+]);
+
+function createWindow() {
+  const win = new BrowserWindow({
+    width: 1280,
+    height: 800,
+    minWidth: 1024,
+    minHeight: 640,
+    title: 'Quản lý Tủ lạnh',
+    webPreferences: {
+      preload: path.join(__dirname, '..', 'preload', 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+    },
+  });
+
+  // Link ngoài (Google Maps...) mở bằng trình duyệt mặc định, không mở trong app
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('https:') || url.startsWith('http:')) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+
+  if (DEV_SERVER_URL) {
+    win.loadURL(DEV_SERVER_URL);
+  } else {
+    win.loadFile(path.join(__dirname, '..', '..', 'dist', 'renderer', 'index.html'));
+  }
+}
+
+app.whenReady().then(() => {
+  const db = initDatabase();
+  registerIpcHandlers(db);
+
+  // Protocol app-img://: renderer gọi api.toLocalUrl('uploads/.../img.jpg')
+  // → URL dạng app-img:///<encodeURIComponent(relPath)> → serve file từ thư mục gốc
+  // (data.db + uploads/ luôn nằm CÙNG CẤP với .exe khi đóng gói, ngoài package)
+  const rootDir = getDataRoot();
+  const uploadsDir = getUploadsDir();
+  protocol.handle('app-img', (request) => {
+    try {
+      const url = new URL(request.url);
+      const relPath = decodeURIComponent(url.pathname).replace(/^\/+/, '');
+      const absPath = path.join(rootDir, relPath);
+      // Chặn path traversal: chỉ cho phép đọc trong thư mục uploads/
+      if (!absPath.startsWith(uploadsDir + path.sep)) {
+        return new Response('Forbidden', { status: 403 });
+      }
+      if (!fs.existsSync(absPath)) {
+        return new Response('Not Found', { status: 404 });
+      }
+      return net.fetch(pathToFileURL(absPath).toString());
+    } catch {
+      return new Response('Bad Request', { status: 400 });
+    }
+  });
+
+  createWindow();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});

@@ -1,0 +1,20 @@
+# Node
+node_modules/
+
+# Build output
+dist/
+release/
+
+# Dữ liệu người dùng (KHÔNG push lên GitHub)
+uploads/
+data.db
+data.db-wal
+data.db-shm
+
+# Log & hệ điều hành
+*.log
+.DS_Store
+Thumbs.db
+
+# Môi trường
+.env

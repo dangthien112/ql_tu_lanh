@@ -1,0 +1,37 @@
+{
+  "name": "ql-tu-lanh",
+  "version": "1.0.0",
+  "description": "Ứng dụng quản lý tủ lạnh tại các điểm trường (Electron + React + TailwindCSS + SQLite)",
+  "main": "src/main/index.js",
+  "scripts": {
+    "dev": "node scripts/dev.js",
+    "dev:vite": "vite",
+    "build:vite": "vite build",
+    "start": "npm run build:vite && electron .",
+    "postinstall": "electron-rebuild -f -w better-sqlite3,sharp",
+    "rebuild": "electron-rebuild -f -w better-sqlite3,sharp",
+    "build:win": "npm run build:vite && electron-builder --win"
+  },
+  "dependencies": {
+    "adm-zip": "^0.5.14",
+    "better-sqlite3": "^11.10.0",
+    "jsqr": "^1.4.0",
+    "lucide-react": "^0.446.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "sharp": "^0.33.5",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "@electron/rebuild": "^3.6.0",
+    "@vitejs/plugin-react": "^4.3.0",
+    "autoprefixer": "^10.4.19",
+    "concurrently": "^9.0.0",
+    "electron": "^31.7.7",
+    "electron-builder": "^24.13.0",
+    "postcss": "^8.4.39",
+    "tailwindcss": "^3.4.6",
+    "vite": "^5.3.5",
+    "wait-on": "^7.2.0"
+  }
+}

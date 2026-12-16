@@ -1,0 +1,22 @@
+appId: com.qltulanh.app
+productName: QuanLyTuLanh
+copyright: "Copyright © 2024"
+directories:
+  output: release
+  buildResources: assets
+files:
+  - dist/**/*
+  - src/main/**/*
+  - src/preload/**/*
+  - package.json
+asarUnpack:
+  - "**/node_modules/better-sqlite3/**"
+  - "**/node_modules/sharp/**"
+win:
+  target:
+    - target: dir
+      arch:
+        - x64
+  artifactName: ${productName}-${version}.${ext}
+  icon: assets/icon.ico
+nsis: false
