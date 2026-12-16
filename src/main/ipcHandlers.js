@@ -405,6 +405,18 @@ function registerIpcHandlers(db) {
     return { ok: true, message: 'Đã xóa điểm trường.' };
   });
 
+  // Xóa tất cả điểm trường không có tủ (0 tủ) - dùng để dọn dẹp
+  ipcMain.handle('schools:deleteEmpty', () => {
+    const schools = db.prepare('SELECT id FROM schools WHERE (SELECT COUNT(*) FROM fridges f WHERE f.school_id = schools.id) = 0').all();
+    if (schools.length === 0) {
+      return { ok: true, count: 0, message: 'Không có trường nào đang trống để xóa.' };
+    }
+    const ids = schools.map(s => s.id);
+    const placeholders = ids.map(() => '?').join(',');
+    db.prepare(`DELETE FROM schools WHERE id IN (${placeholders})`).run(...ids);
+    return { ok: true, count: ids.length, message: `Đã xóa ${ids.length} điểm trường trống.` };
+  });
+
   ipcMain.handle('schools:getFridges', (_e, schoolId) => {
     return db
       .prepare(
@@ -1032,8 +1044,10 @@ function registerIpcHandlers(db) {
   ipcMain.handle('excel:importSchools', async (_e, base64Data) => {
     try {
       const XLSX = require('xlsx');
-      const buffer = Buffer.from(base64Data, 'base64');
-      const workbook = XLSX.read(buffer, { type: 'buffer' });
+      // Giải mã base64 thành Buffer UTF-8 chuẩn
+      const buf = Buffer.from(base64Data, 'base64');
+      // Đọc với codepage 65001 (UTF-8) để hỗ trợ tiếng Việt
+      const workbook = XLSX.read(buf, { type: 'buffer', codepage: 65001 });
       const sheetName = workbook.SheetNames[0];
       const worksheet = workbook.Sheets[sheetName];
       const data = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
@@ -1066,8 +1080,10 @@ function registerIpcHandlers(db) {
   ipcMain.handle('excel:importFridges', async (_e, base64Data) => {
     try {
       const XLSX = require('xlsx');
-      const buffer = Buffer.from(base64Data, 'base64');
-      const workbook = XLSX.read(buffer, { type: 'buffer' });
+      // Giải mã base64 thành Buffer UTF-8 chuẩn
+      const buf = Buffer.from(base64Data, 'base64');
+      // Đọc với codepage 65001 (UTF-8) để hỗ trợ tiếng Việt
+      const workbook = XLSX.read(buf, { type: 'buffer', codepage: 65001 });
       const sheetName = workbook.SheetNames[0];
       const worksheet = workbook.Sheets[sheetName];
       const data = XLSX.utils.sheet_to_json(worksheet, { header: 1 });

@@ -32,14 +32,26 @@ export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
   const [lock, setLock] = useState({ enabled: false });
   const [msg, setMsg] = useState({ text: '', type: '' });
 
+  // Tải danh sách loại tủ
+  const loadTypes = async () => {
+    if (!apiRef.current) return;
+    try {
+      const data = await apiRef.current.types.list();
+      setTypes(data || []);
+    } catch (e) {
+      console.error('Lỗi tải loại tủ:', e);
+      setTypes([]);
+    }
+  };
+
+  // Tải dữ liệu ban đầu
   const loadAll = async () => {
     if (!window.api) return;
-    const [typesData, lockData] = await Promise.all([
-      // window.api.types.list(),
-      // Window.api.lock.get() // TODO: tạm qua props
-    ]);
-    // setTypes(typesData || []);
-    // setLock(lockData || {});
+    try {
+      await loadTypes();
+    } catch (e) {
+      console.error('Lỗi tải dữ liệu:', e);
+    }
   };
 
   useEffect(() => {
@@ -58,14 +70,14 @@ export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
   const handleCreateType = async () => {
     if (!apiRef.current || !newTypeName.trim()) return;
     try {
-      const result = await apiRef.current.types.create({ name: newTypeName.trim() });
+      const result = await apiRef.current.types.create(newTypeName.trim());
       if (result?.ok || result?.id) {
-        const name = result?.name || newTypeName.trim();
-        setTypes([...types, { id: result?.id || Date.now(), name: name }]);
-        setNewTypeName('');
+        // Tải lại danh sách hoặc thêm mới vào state
+        loadTypes();
       } else {
         setMsg({ text: 'Lỗi tạo loại tủ: ' + (result?.message || 'Không rõ'), type: 'error' });
       }
+      setNewTypeName('');
     } catch (e) {
       setMsg({ text: 'Lỗi: ' + e.message, type: 'error' });
     }
@@ -74,14 +86,14 @@ export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
   const handleEditType = async () => {
     if (!apiRef.current || !editTypeName.trim() || !editingType) return;
     try {
-      const result = await apiRef.current.types.update(editingType.id, { name: editTypeName.trim() });
-      if (result?.ok || result?.id) {
-        setTypes(types.map(t => t.id === editingType.id ? { ...t, name: editTypeName.trim() } : t));
-        setEditingType(null);
-        setEditTypeName('');
+      const result = await apiRef.current.types.update(editingType.id, editTypeName.trim());
+      if (result?.ok) {
+        loadTypes(); // Tải lại danh sách
       } else {
         setMsg({ text: 'Lỗi cập nhật: ' + (result?.message || ''), type: 'error' });
       }
+      setEditingType(null);
+      setEditTypeName('');
     } catch (e) {
       setMsg({ text: 'Lỗi: ' + e.message, type: 'error' });
     }
@@ -91,8 +103,8 @@ export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
     if (!apiRef.current) return;
     try {
       const result = await apiRef.current.types.delete(id);
-      if (result?.ok || result?.id === undefined) {
-        setTypes(types.filter(t => t.id !== id));
+      if (result?.ok) {
+        loadTypes(); // Tải lại danh sách
       } else {
         setMsg({ text: 'Lỗi xóa: ' + (result?.message || ''), type: 'error' });
       }
@@ -238,6 +250,58 @@ export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
     URL.revokeObjectURL(url);
   };
 
+  const handleImportSchoolsFile = async (file) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      // readAsDataURL trả về data:...;base64,DEADBEEF -> tách phần base64
+      const dataUrl = reader.result;
+      const base64Match = dataUrl.match(/^data:application\/[a-z.+-]+;base64,([A-Za-z0-9+/]*=*)(?:;[^,]*)?$/);
+      const base64 = base64Match ? base64Match[1] : '';
+      if (!base64) {
+        setMsg({ text: 'Lỗi đọc file Excel', type: 'error' });
+        return;
+      }
+      const result = await handleImportSchools(base64);
+      if (result?.ok) {
+        setMsg({ text: `Đã nhập ${result.count} trường${result.skipped ? `, bỏ qua ${result.skipped} dòng trùng` : ''}`, type: 'success' });
+        // Tải lại danh sách trường ở tab FridgeTab
+        window.api?.fridges?.refresh?.();
+      } else {
+        setMsg({ text: result?.message || 'Lỗi', type: 'error' });
+      }
+      reader.onload = null;
+      importSchoolFile.current.value = '';
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleImportFridgesFile = async (file) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      // readAsDataURL trả về data:...;base64,DEADBEEF -> tách phần base64
+      const dataUrl = reader.result;
+      const base64Match = dataUrl.match(/^data:application\/[a-z.+-]+;base64,([A-Za-z0-9+/]*=*)(?:;[^,]*)?$/);
+      const base64 = base64Match ? base64Match[1] : '';
+      if (!base64) {
+        setMsg({ text: 'Lỗi đọc file Excel', type: 'error' });
+        return;
+      }
+      const result = await handleImportFridges(base64);
+      if (result?.ok) {
+        setMsg({ text: `Đã nhập ${result.count} tủ${result.skipped ? `, bỏ qua ${result.skipped} dòng trùng` : ''}`, type: 'success' });
+        // Tải lại dữ liệu tủ
+        window.api?.fridges?.refresh?.();
+      } else {
+        setMsg({ text: result?.message || 'Lỗi', type: 'error' });
+      }
+      reader.onload = null;
+      importFridgeFile.current.value = '';
+    };
+    reader.readAsDataURL(file);
+  };
+
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
       <div className="bg-white rounded-lg shadow-xl w-full max-w-4xl max-h-[90vh] flex flex-col">
@@ -296,6 +360,7 @@ export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
                     <thead className="bg-slate-50">
                       <tr>
                         <th className="px-4 py-2 text-left text-xs font-medium text-slate-500 uppercase">Tên loại</th>
+                        <th className="px-4 py-2 text-left text-xs font-medium text-slate-500 uppercase">Số tủ</th>
                         <th className="px-4 py-2 text-left text-xs font-medium text-slate-500 uppercase">Hành động</th>
                       </tr>
                     </thead>
@@ -303,13 +368,14 @@ export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
                       {types.map((type) => (
                         <tr key={type.id}>
                           {editingType?.id === type.id ? (
-                            <td colSpan={2} className="px-4 py-2">
+                            <td colSpan={3} className="px-4 py-2">
                               <input
                                 value={editTypeName}
                                 onChange={(e) => setEditTypeName(e.target.value)}
-                                className="border border-slate-300 rounded px-2 py-1 text-sm w-full"
+                                className="border border-slate-300 rounded px-2 py-1 text-sm w-full mb-2"
+                                onKeyDown={(e) => e.key === 'Enter' && handleEditType()}
                               />
-                              <div className="flex gap-2 mt-2">
+                              <div className="flex gap-2">
                                 <button
                                   onClick={handleEditType}
                                   className="px-3 py-1 bg-green-600 text-white rounded text-sm"
@@ -327,6 +393,7 @@ export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
                           ) : (
                             <>
                               <td className="px-4 py-2 text-sm">{type.name}</td>
+                              <td className="px-4 py-2 text-sm text-slate-600">{type.fridgeCount || 0}</td>
                               <td className="px-4 py-2 text-sm">
                                 <button
                                   onClick={() => startEdit(type)}
@@ -469,7 +536,7 @@ export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
                     <button
                       onClick={() => {
                         const sampleContent = 'Tên trường,Vị trí,Link Google Maps\nTrường A,Phòng 101,https://maps.google.com\nTrường B,Phòng 202,https://maps.google.com';
-                        downloadSample(sampleContent, 'mau_truong.xlsx', 'text/csv');
+                        downloadSample(sampleContent, 'mau_truong.csv', 'text/csv');
                       }}
                       className="px-2 py-2 bg-purple-50 border border-purple-200 rounded-lg text-xs text-purple-600 hover:bg-purple-100 cursor-pointer"
                       title="Tải file mẫu"
@@ -478,23 +545,7 @@ export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
                     </button>
                   </div>
                   <button
-                    onClick={async () => {
-                      if (!importSchoolFile?.current?.files?.[0]) return;
-                      const file = importSchoolFile.current.files[0];
-                      const reader = new FileReader();
-                      reader.onload = async (e) => {
-                        const base64 = btoa(reader.result);
-                        const result = await handleImportSchools(base64);
-                        if (result?.ok) {
-                          setMsg({ text: `Đã nhập ${result.count} trường`, type: 'success' });
-                        } else {
-                          setMsg({ text: result?.message || 'Lỗi', type: 'error' });
-                        }
-                        reader.onload = null;
-                        importSchoolFile.current.value = '';
-                      };
-                      reader.readAsText(file);
-                    }}
+                    onClick={() => handleImportSchoolsFile(importSchoolFile.current?.files?.[0])}
                     className="mt-2 w-full px-3 py-2 bg-green-50 border border-green-200 rounded-lg text-xs text-green-600 hover:bg-green-100 cursor-pointer"
                   >
                     <Upload className="w-4 h-4 mr-1 inline" /> Chọn file
@@ -512,7 +563,7 @@ export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
                     <button
                       onClick={() => {
                         const sampleContent = 'Mã QR,Loại tủ,Điểm trường,Ngày cấp,Ghi chú\nQR001,Nhỏ,A,2024-01-15,\nQR002,Vừa,B,2024-02-20,';
-                        downloadSample(sampleContent, 'mau_tu.xlsx', 'text/csv');
+                        downloadSample(sampleContent, 'mau_tu.csv', 'text/csv');
                       }}
                       className="px-2 py-2 bg-purple-50 border border-purple-200 rounded-lg text-xs text-purple-600 hover:bg-purple-100 cursor-pointer"
                       title="Tải file mẫu"
@@ -521,23 +572,7 @@ export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
                     </button>
                   </div>
                   <button
-                    onClick={async () => {
-                      if (!importFridgeFile?.current?.files?.[0]) return;
-                      const file = importFridgeFile.current.files[0];
-                      const reader = new FileReader();
-                      reader.onload = async (e) => {
-                        const base64 = btoa(reader.result);
-                        const result = await handleImportFridges(base64);
-                        if (result?.ok) {
-                          setMsg({ text: `Đã nhập ${result.count} tủ`, type: 'success' });
-                        } else {
-                          setMsg({ text: result?.message || 'Lỗi', type: 'error' });
-                        }
-                        reader.onload = null;
-                        importFridgeFile.current.value = '';
-                      };
-                      reader.readAsText(file);
-                    }}
+                    onClick={() => handleImportFridgesFile(importFridgeFile.current?.files?.[0])}
                     className="mt-2 w-full px-3 py-2 bg-orange-50 border border-orange-200 rounded-lg text-xs text-orange-600 hover:bg-orange-100 cursor-pointer"
                   >
                     <Upload className="w-4 h-4 mr-1 inline" /> Chọn file
@@ -545,6 +580,36 @@ export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
                 </div>
               </div>
 
+              {/* Nút xóa các trường không có tủ */}
+              <div className="grid grid-cols-2 gap-3 mb-4">
+                <div>
+                  <button
+                    onClick={async () => {
+                      if (!window.api?.schools?.deleteEmpty) return alert("API không sẵn sàng");
+                      const result = await window.api.schools.deleteEmpty();
+                      if (result?.ok) {
+                        alert(result.message || "Đã xóa xong");
+                        window.api?.schools?.refresh?.();
+                      } else {
+                        alert(result?.message || "Lỗi");
+                      }
+                    }}
+                    className="w-full px-3 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 text-sm font-medium"
+                  >
+                    <Trash2 className="w-4 h-4 mr-2 inline" /> Xóa các trường 0 tủ
+                  </button>
+                </div>
+                <div>
+                  <label className="text-xs text-slate-500 block mb-1">Hoặc chọn file để nhập</label>
+                  <div className="flex gap-2">
+                    <input
+                      type="file"
+                      accept=".xlsx,.xls"
+                      className="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                    />
+                  </div>
+                </div>
+              </div>
               <p className="mt-3 text-xs text-slate-500">
                 <AlertCircle className="w-4 h-4 inline mr-1" />
                 Cột 1=Tên trường, Cột 2=Vị trí, Cột 3=Link Google Maps cho trường<br/>
@@ -565,8 +630,7 @@ export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
                     onClick={async () => {
                       const result = await createBackup();
                       if (result?.ok && result.data) {
-                        // result.data là ArrayBuffer từ Main process
-                        downloadFromBuffer(result.data, 'backup_tu_lanh.zip', 'application/zip');
+                        downloadFromBase64(result.data, 'backup_tu_lanh.zip', 'application/zip');
                         setMsg({ text: 'Đã tạo file backup thành công', type: 'success' });
                       } else {
                         alert(result?.message || 'Lỗi tạo backup');
@@ -591,8 +655,15 @@ export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
                       const file = restoreFile.current.files[0];
                       const reader = new FileReader();
                       reader.onload = async (e) => {
-                        const arrayBuffer = e.target.result;
-                        const result = await restoreFromZip(arrayBuffer);
+                        // readAsDataURL trả về data:...;base64,DEADBEEF -> tách phần base64
+                        const dataUrl = reader.result;
+                        const base64Match = dataUrl.match(/^data:application\/[a-z.+-]+;base64,([A-Za-z0-9+/]*=*)(?:;[^,]*)?$/);
+                        const base64 = base64Match ? base64Match[1] : '';
+                        if (!base64) {
+                          alert('Lỗi đọc file backup');
+                          return;
+                        }
+                        const result = await restoreFromZip(base64);
                         if (result?.ok) {
                           alert('Khôi phục thành công! Vui lòng khởi động lại ứng dụng.');
                         } else {
@@ -601,7 +672,7 @@ export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
                         reader.onload = null;
                         restoreFile.current.value = '';
                       };
-                      reader.readAsArrayBuffer(file);
+                      reader.readAsDataURL(file);
                     }}
                     className="mt-2 w-full px-3 py-2 bg-green-50 border border-green-200 rounded-lg text-xs text-green-600 hover:bg-green-100 cursor-pointer"
                   >
@@ -610,6 +681,36 @@ export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
                 </div>
               </div>
 
+              {/* Nút xóa các trường không có tủ */}
+              <div className="grid grid-cols-2 gap-3 mb-4">
+                <div>
+                  <button
+                    onClick={async () => {
+                      if (!window.api?.schools?.deleteEmpty) return alert("API không sẵn sàng");
+                      const result = await window.api.schools.deleteEmpty();
+                      if (result?.ok) {
+                        alert(result.message || "Đã xóa xong");
+                        window.api?.schools?.refresh?.();
+                      } else {
+                        alert(result?.message || "Lỗi");
+                      }
+                    }}
+                    className="w-full px-3 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 text-sm font-medium"
+                  >
+                    <Trash2 className="w-4 h-4 mr-2 inline" /> Xóa các trường 0 tủ
+                  </button>
+                </div>
+                <div>
+                  <label className="text-xs text-slate-500 block mb-1">Hoặc chọn file để nhập</label>
+                  <div className="flex gap-2">
+                    <input
+                      type="file"
+                      accept=".xlsx,.xls"
+                      className="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                    />
+                  </div>
+                </div>
+              </div>
               <p className="mt-3 text-xs text-slate-500">
                 File backup sẽ chứa: data.db + thư mục uploads/<br/>
                 <AlertCircle className="w-4 h-4 inline mr-1" /> Lưu ý: Thao tác khôi phục sẽ xóa toàn bộ dữ liệu hiện có
