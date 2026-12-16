@@ -665,7 +665,8 @@ export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
                         }
                         const result = await restoreFromZip(base64);
                         if (result?.ok) {
-                          alert('Khôi phục thành công! Vui lòng khởi động lại ứng dụng.');
+                          setMsg({ text: 'Khôi phục dữ liệu thành công!', type: 'success' });
+                          window.location.reload();
                         } else {
                           alert(result?.message || 'Lỗi khôi phục');
                         }
