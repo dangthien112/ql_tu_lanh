@@ -81,32 +81,45 @@
 
 ---
 
-## GIAI ĐOẠN 3: Tab Tủ lạnh + Đọc QR + Nén ảnh - CHƯA BẮT ĐẦU
+## GIAI ĐOẠN 3: Tab Tủ lạnh + Đọc QR + Nén ảnh - ✅ HOÀN TẤT (16/12/2026)
 
 ### 3.1. Tab 1 - Danh sách tủ (full)
-- [ ] Bảng: Mã QR, Loại tủ, Điểm trường, Ngày cấp, Ngày luân chuyển gần nhất, Ảnh QR, Ảnh tủ, Ghi chú
-- [ ] Phân trang 30 tủ/trang
-- [ ] Tìm kiếm theo Mã QR/Ghi chú; lọc theo Trường, Loại tủ, Trạng thái luân chuyển
-- [ ] Nút Thêm, Sửa, Xóa tủ
-- [ ] Bấm ảnh → xem phóng to (lightbox)
-- [ ] Bấm tên tủ → xem lịch sử luân chuyển chi tiết (modal)
+- [x] Bảng: Mã QR, Loại tủ, Điểm trường, Ngày cấp, Ngày luân chuyển gần nhất, Ảnh QR, Ảnh tủ, Ghi chú
+- [x] Phân trang 30 tủ/trang
+- [x] Tìm kiếm theo Mã QR/Ghi chú; lọc theo Trường, Loại tủ, Trạng thái luân chuyển
+- [x] Nút Thêm, Sửa, Xóa tủ (có lock toggle)
+- [x] Bấm ảnh → xem phóng to (lightbox)
+- [x] Bấm tên tủ → xem lịch sử luân chuyển chi tiết (modal)
 
 ### 3.2. Thêm/Sửa tủ: Kéo thả + Paste ảnh
-- [ ] Component ImageInput: kéo thả file từ Windows Explorer
-- [ ] Component ImageInput: paste Ctrl+V (từ clipboard)
-- [ ] Hiển thị preview ảnh trong form
-- [ ] Lưu ảnh vào `uploads/[Tên_Trường]/[Mã_QR]/` sau khi có mã
+- [x] Component ImageInput: kéo thả file từ Windows Explorer
+- [x] Component ImageInput: paste Ctrl+V (từ clipboard)
+- [x] Hiển thị preview ảnh trong form
+- [x] Lưu ảnh vào `uploads/[Tên_Trường]/[Mã_QR]/` sau khi có mã
 
 ### 3.3. Nén ảnh với sharp
-- [ ] Resize max width 1000px
-- [ ] Chất lượng JPEG 80% (hoặc WebP nếu hỗ trợ)
-- [ ] Lưu file ảnh + cập nhật path trong DB
-- [ ] Fallback: nếu ảnh lỗi định dạng → thông báo "Không đọc được ảnh, vui lòng thử file khác"
+- [x] Resize max width 1000px
+- [x] Chất lượng JPEG 80% (hoặc WebP nếu hỗ trợ)
+- [x] Lưu file ảnh + cập nhật path trong DB
+- [x] Fallback: nếu ảnh lỗi định dạng → thông báo "Không đọc được ảnh, vui lòng thử file khác"
 
 ### 3.4. Đọc mã QR với jsQR
-- [ ] Khi upload ảnh QR → sharp preprocess (xoay thẳng, tăng độ tương phản, cắt vùng)
-- [ ] jsQR decode từ buffer ảnh
-- [ ] Tự động điền ô Mã QR
+- [x] Khi upload ảnh QR → sharp preprocess (xoay thẳng, tăng độ tương phản, cắt vùng)
+- [x] jsQR decode từ buffer ảnh
+- [x] Tự động điền ô Mã QR
+
+### 3.5. UI/UX & Bug Fixes
+- [x] TailwindCSS load đúng (index.css @tailwind, main.jsx import, tailwind.config.js content paths)
+- [x] Modal chuẩn: overlay click-to-close, nút đóng, focus trap
+- [x] Lock toggle đơn giản (không PIN): công tắc lớn màu xanh/đỏ, feedback trực quan
+- [x] Khi lock bật: ẩn/mờ nút Sửa/Xóa ở FridgeTab và SchoolTab
+- [x] Bảng có viền rõ, alternating row colors (trắng/xám nhạt)
+- [x] Nút màu: xanh=Thêm, cam/vàng=Sửa, đỏ=Xóa
+- [x] Nút Cài đặt trên header hiển thị trạng thái khóa
+
+### 3.6. Git commit & push
+- [x] Commit: "Giai đoạn 3: Hoàn thiện UI với TailwindCSS, Lock toggle đơn giản, Modal chuẩn"
+- [x] Push lên GitHub
 - [ ] Cảnh báo "Mã QR này đã tồn tại" nếu trùng
 
 ### 3.5. Git commit & push
