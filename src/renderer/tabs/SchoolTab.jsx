@@ -49,11 +49,15 @@ export default function SchoolTab() {
     }
   }, []);
 
+  const [apiReady, setApiReady] = useState(false);
+
   useEffect(() => {
+    if (!window.api) return;
     const checkReady = setInterval(() => {
       if (window.api) {
         clearInterval(checkReady);
         apiRef.current = window.api;
+        setApiReady(true);
         loadSchools('', 'all', 'all');
         loadTypes();
       }
@@ -62,10 +66,12 @@ export default function SchoolTab() {
     return () => clearInterval(checkReady);
   }, [loadSchools, loadTypes]);
 
+  // --- Load schools when search/filter changes ---
   useEffect(() => {
-    if (!apiRef.current) return;
-    loadSchools(debouncedSearch, countFilter, typeFilter);
-  }, [debouncedSearch, countFilter, typeFilter, loadSchools]);
+    if (apiReady) {
+      loadSchools(debouncedSearch, countFilter, typeFilter);
+    }
+  }, [debouncedSearch, countFilter, typeFilter, apiReady, loadSchools]);
 
   const handleCreate = async (data) => {
     const r = await window.api.schools.create(data);

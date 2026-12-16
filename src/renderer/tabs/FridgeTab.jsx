@@ -87,12 +87,15 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
   const fridgeInputRef = useRef(null);
 
   // --- Load schools & types on mount ---
+  const [apiReady, setApiReady] = useState(false);
+
   useEffect(() => {
     if (!window.api) return;
     const checkReady = setInterval(() => {
       if (window.api) {
         clearInterval(checkReady);
         apiRef.current = window.api;
+        setApiReady(true);
         // Load lock (chỉ dùng nếu chưa có prop)
         if (lockEnabledProp === undefined) {
           window.api.settings.getLock().then((l) => setLockEnabled(l?.enabled ?? false)).catch(() => setLockEnabled(false));
@@ -134,9 +137,12 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
     }
   }, [search, schoolFilter, typeFilter, rotationFilter, page]);
 
+  // --- Load fridges khi API sẵn sàng ---
   useEffect(() => {
-    loadFridges();
-  }, [loadFridges]);
+    if (apiReady) {
+      loadFridges();
+    }
+  }, [apiReady, loadFridges]);
 
   // --- Helper: format date ---
   const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('vi-VN') : '-');

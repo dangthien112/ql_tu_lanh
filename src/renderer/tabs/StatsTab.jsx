@@ -10,6 +10,7 @@ export default function StatsTab() {
   const [error, setError] = useState('');
 
   const apiRef = useRef(null);
+  const [apiReady, setApiReady] = useState(false);
 
   const loadSchools = useCallback(async () => {
     if (!window.api) return;
@@ -43,11 +44,14 @@ export default function StatsTab() {
     }
   }, []);
 
+  // --- Check API ready and load data ---
   useEffect(() => {
+    if (!window.api) return;
     const checkReady = setInterval(() => {
       if (window.api) {
         clearInterval(checkReady);
         apiRef.current = window.api;
+        setApiReady(true);
         loadSchools();
         loadTypes();
         loadFridges();
