@@ -65,17 +65,16 @@
             "x64"
           ]
         }
-      ],
-      "artifactName": "QuanLyTuLanh-Setup.exe",
-      "icon": "build/icon.ico"
+      ]
     },
     "nsis": {
+      "artifactName": "QuanLyTuLanh-Setup.exe",
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "Quản lý Tủ lạnh"
-    },
-    "publish": null
-  }
+    }
+  },
+  "publish": null
 }

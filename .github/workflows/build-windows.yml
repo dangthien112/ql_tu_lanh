@@ -29,5 +29,6 @@ jobs:
         with:
           name: windows-setup
           path: |
-            dist/QuanLyTuLanh-Setup.exe
+            release/*.exe
+          if-no-files-found: error
           retention-days: 30
