@@ -84,16 +84,24 @@ function removeImageFiles(relPaths) {
 
 /**
  * Xử lý ảnh của tủ sau khi tạo/cập nhật:
- * - Ảnh mới (base64): nén & lưu vào thư mục uploads/<trường>/<QR>/
- * - Ảnh cũ: nếu trường hoặc mã QR đổi → di chuyển file vào thư mục mới
+ * - Ảnh mới (base64): nén & lưu vào thư mục uploads/<trường>/<QR>/ với tên [QR]_qr.jpg và [QR]_tu.jpg
+ * - Ảnh cũ: nếu trường hoặc mã QR đổi → di chuyển file vào thư mục mới, đổi tên theo QR mới
  * Trả về { qrPath, frPath } (đường dẫn tương đối hoặc '').
  */
 async function handleFridgeImages(db, id, data, newQr, newSchoolId) {
   const current = db.prepare('SELECT * FROM fridges WHERE id = ?').get(id);
+  const oldQr = current?.qr_code || '';
   const dir = fridgeImageDir(db, newSchoolId, newQr);
   const dirRel = path.relative(getDataRoot(), dir).split(path.sep).join('/');
   const qrCur = current?.qr_image_path || '';
   const frCur = current?.fridge_image_path || '';
+
+  // Tên file mới dựa trên Mã QR mới
+  const qrFileName = `${newQr}_qr.jpg`;
+  const fridgeFileName = `${newQr}_tu.jpg`;
+
+  let qrPath = '';
+  let frPath = '';
 
   const ensureMoved = (oldRel, targetName) => {
     if (!oldRel) return '';
@@ -120,21 +128,30 @@ async function handleFridgeImages(db, id, data, newQr, newSchoolId) {
     return newRel;
   };
 
-  let qrPath = qrCur;
-  let frPath = frCur;
+  // Xử lý khi đổi Mã QR: đổi tên thư mục và 2 file ảnh
+  if (oldQr && oldQr !== newQr && (qrCur || frCur)) {
+    // Di chuyển file cũ sang thư mục mới với tên file mới
+    if (qrCur) {
+      qrPath = ensureMoved(qrCur, qrFileName);
+    }
+    if (frCur) {
+      frPath = ensureMoved(frCur, fridgeFileName);
+    }
+  } else {
+    // Không đổi QR, xử lý bình thường
+    if (data.qr_image_base64) {
+      qrPath = await saveCompressedImage(dir, data.qr_image_base64, qrFileName);
+      if (qrCur && path.dirname(qrCur) !== dirRel) removeImageFiles([qrCur]);
+    } else if (qrCur) {
+      qrPath = ensureMoved(qrCur, qrFileName);
+    }
 
-  if (data.qr_image_base64) {
-    qrPath = await saveCompressedImage(dir, data.qr_image_base64, 'qr.jpg');
-    if (qrCur && path.dirname(qrCur) !== dirRel) removeImageFiles([qrCur]);
-  } else if (qrCur) {
-    qrPath = ensureMoved(qrCur, 'qr.jpg');
-  }
-
-  if (data.fridge_image_base64) {
-    frPath = await saveCompressedImage(dir, data.fridge_image_base64, 'fridge.jpg');
-    if (frCur && path.dirname(frCur) !== dirRel) removeImageFiles([frCur]);
-  } else if (frCur) {
-    frPath = ensureMoved(frCur, 'fridge.jpg');
+    if (data.fridge_image_base64) {
+      frPath = await saveCompressedImage(dir, data.fridge_image_base64, fridgeFileName);
+      if (frCur && path.dirname(frCur) !== dirRel) removeImageFiles([frCur]);
+    } else if (frCur) {
+      frPath = ensureMoved(frCur, fridgeFileName);
+    }
   }
 
   return { qrPath, frPath };
