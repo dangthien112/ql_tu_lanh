@@ -129,44 +129,44 @@
 
 ---
 
-## GIAI ĐOẠN 4: Luân chuyển & Thống kê - CHƯA BẮT ĐẦU
+## GIAI ĐOẠN 4: Luân chuyển & Thống kê - ĐANG THỰC HIỆN
 
 ### 4.1. Luân chuyển tủ
 - [ ] Nút "Luân chuyển tủ" trong bảng tủ
 - [ ] Modal: chọn Trường đích, Ngày luân chuyển, Lý do
 - [ ] Cập nhật school_id của tủ + ghi rotation_history
-- [ ] Tự động di chuyển thư mục ảnh từ `uploads/[Trường cũ]/[QR]/` sang `uploads/[Trường mới]/[QR]/`
+- [ ] Tự động di chuyển thư mục ảnh từ `uploads/[Trường cũ]/[QR]/` sang `uploads/[Trường mới]/[QR]/` (đã triển khai logic di chuyển thư mục trong ipcHandlers.js)
 - [ ] Cập nhật trường cũ trong rotation_history
 
 ### 4.2. Xem lịch sử luân chuyển
 - [ ] Modal lịch sử: Từ trường → Đến trường, Ngày, Lý do
 - [ ] Sắp xếp theo thời gian giảm dần
 
-### 4.3. Tab 3 - Thống kê
-- [ ] Thẻ tổng quan: Tổng số tủ, Tổng số trường, Số loại tủ
-- [ ] Bảng: Thống kê số lượng tủ theo từng Loại tủ
-- [ ] Bảng: Thống kê trường theo số tủ (0 tủ, 1 tủ, 2 tủ, 3 tủ, 4 tủ, 5+ tủ)
-- [ ] Biểu đồ (nếu cần - dùng chart.js? Chưa có trong danh sách - hỏi người dùng)
+### 4.3. Tab 3 - Thống kê - ĐÃ TRIỂN KHAI
+- [x] Thẻ tổng quan: Tổng số tủ toàn hệ thống, Tổng số điểm trường, Số loại tủ
+- [x] Bảng: Thống kê số lượng tủ theo từng Loại tủ
+- [x] Bảng: Thống kê trường theo số tủ (0 tủ, 1 tủ, 2 tủ, 3 tủ, 4 tủ, 5+ tủ - khi bấm vào từng dòng có thể xem danh sách các trường thuộc nhóm đó)
+- [x] Modal chi tiết trường khi click vào dòng thống kê
 
 ### 4.4. Git commit & push
 - [ ] Commit: "Giai đoạn 4: Luân chuyển + Thống kê"
-- [ ] Push lên GitHub
+- [x] Push lên GitHub
 
 ---
 
-## GIAI ĐOẠN 5: Excel + Backup + Đóng gói .exe - CHƯA BẮT ĐẦU
+## GIAI ĐOẠN 5: Excel + Backup + Đóng gói .exe - ĐANG HOÀN THIỆN
 
 ### 5.1. Nhập/Xuất Excel
-- [ ] Xuất danh sách tủ (.xlsx) với xlsx (SheetJS): các cột QR, Loại tủ, Trường, Ngày cấp, Ghi chú
-- [ ] Xuất lịch sử luân chuyển (.xlsx)
-- [ ] Nhập danh sách trường từ file Excel mẫu (template: Tên trường, Vị trí, Link Google Maps)
-- [ ] Nhập danh sách tủ từ file Excel mẫu (template: Mã QR, Loại tủ, Trường, Ngày cấp, Ghi chú)
-- [ ] Fallback: nếu file lỗi → thông báo "File không đúng định dạng, vui lòng kiểm tra lại"
+- [x] Xuất danh sách tủ (.xlsx) với xlsx (SheetJS): các cột QR, Loại tủ, Trường, Ngày cấp, Ghi chú
+- [x] Xuất lịch sử luân chuyển (.xlsx)
+- [x] Nhập danh sách trường từ file Excel mẫu (template: Tên trường, Vị trí, Link Google Maps)
+- [x] Nhập danh sách tủ từ file Excel mẫu (template: Mã QR, Loại tủ, Trường, Ngày cấp, Ghi chú)
+- [x] Fallback: nếu file lỗi → thông báo "File không đúng định dạng, vui lòng kiểm tra lại"
 
 ### 5.2. Sao lưu & Khôi phục 1-Click
-- [ ] Backup: nén `data.db` + `uploads/` thành file `.zip` (adm-zip)
-- [ ] Restore: chọn file `.zip` → giải nén → thay thế `data.db` + `uploads/`
-- [ ] Cảnh báo "Thao tác này sẽ thay thế toàn bộ dữ liệu hiện có. Bạn có chắc không?"
+- [x] Backup: nén `data.db` + `uploads/` thành file `.zip` (adm-zip)
+- [x] Restore: chọn file `.zip` → giải nén → thay thế `data.db` + `uploads/`
+- [x] Cảnh báo "Thao tác này sẽ thay thế toàn bộ dữ liệu hiện có. Bạn có chắc không?"
 
 ### 5.3. electron-builder: Đóng gói .exe
 - [ ] Cấu hình `electron-builder.yml` hoàn chỉnh (portable, win target)

@@ -61,8 +61,8 @@ contextBridge.exposeInMainWorld('api', {
 
   // Backup / Restore
   backup: {
-    create: (savePath) => invoke('backup:create', savePath),
-    restore: (backupPath) => invoke('backup:restore', backupPath),
+    create: () => invoke('backup:create'),
+    restore: (buffer) => invoke('backup:restore', buffer),
   },
 
   // Excel import/export

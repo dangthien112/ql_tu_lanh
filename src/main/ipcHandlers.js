@@ -870,10 +870,264 @@ function registerIpcHandlers(db) {
     }
   });
 
+
   // ============ BACKUP / EXCEL - Giai đoạn 5 ============
-  ['backup:create', 'backup:restore', 'excel:exportFridges', 'excel:exportHistory',
-   'excel:importSchools', 'excel:importFridges'].forEach((ch) => {
-    ipcMain.handle(ch, () => ({ ok: false, message: 'Chưa triển khai (sẽ có ở Giai đoạn 5).' }));
+  
+  // Tạo file backup .zip chứa data.db + uploads/
+  ipcMain.handle('backup:create', async () => {
+    try {
+      const AdmZip = require('adm-zip');
+      const zip = new AdmZip();
+      
+      // Thêm data.db
+      const dbPath = getDataRoot();
+      if (fs.existsSync(dbPath)) {
+        zip.addFile('data.db', fs.readFileSync(dbPath));
+      }
+      
+      // Thêm toàn bộ uploads/
+      const uploadsPath = getUploadsDir();
+      if (fs.existsSync(uploadsPath)) {
+        const addAllFiles = (dir, zipPath) => {
+          fs.readdirSync(dir, { withFileTypes: true }).forEach(item => {
+            const fullPath = path.join(dir, item.name);
+            const zipEntryPath = path.join(zipPath, item.name);
+            if (item.isDirectory()) {
+              addAllFiles(fullPath, zipEntryPath);
+            } else {
+              zip.addFile(zipEntryPath, fs.readFileSync(fullPath));
+            }
+          });
+        };
+        addAllFiles(uploadsPath, 'uploads');
+      }
+      
+      const zipBuffer = zip.toBuffer();
+      return { ok: true, data: zipBuffer };
+    } catch (e) {
+      console.error('Backup error:', e);
+      return { ok: false, message: 'Lỗi tạo backup: ' + e.message };
+    }
+  });
+  
+  // Khôi phục từ file .zip
+  ipcMain.handle('backup:restore', async (_e, zipData) => {
+    try {
+      if (!zipData || (typeof zipData !== 'string' && !Buffer.isBuffer(zipData))) {
+        return { ok: false, message: 'File backup không hợp lệ.' };
+      }
+      
+      const AdmZip = require('adm-zip');
+      const buffer = Buffer.isBuffer(zipData) ? zipData : Buffer.from(zipData, 'base64');
+      const zip = new AdmZip(buffer);
+      
+      // Xóa thư mục uploads hiện tại trước
+      const uploadsPath = getUploadsDir();
+      if (fs.existsSync(uploadsPath)) {
+        fs.rmSync(uploadsPath, { recursive: true, force: true });
+      }
+      
+      // Giải nén file
+      zip.extractAllTo('/tmp/restore_temp', true);
+      
+      // Di chuyển data.db
+      const tempDb = '/tmp/restore_temp/data.db';
+      const targetDb = getDataRoot();
+      if (fs.existsSync(tempDb)) {
+        fs.copyFileSync(tempDb, targetDb);
+      }
+      
+      // Di chuyển uploads
+      const tempUploads = '/tmp/restore_temp/uploads';
+      if (fs.existsSync(tempUploads)) {
+        fs.cpSync(tempUploads, uploadsPath, { recursive: true });
+      }
+      
+      // Dọn thư mục tạm
+      fs.rmSync('/tmp/restore_temp', { recursive: true, force: true });
+      
+      return { ok: true };
+    } catch (e) {
+      console.error('Restore error:', e);
+      return { ok: false, message: 'Lỗi khôi phục: ' + e.message };
+    }
+  });
+  
+  // Xuất danh sách tủ ra Excel
+  ipcMain.handle('excel:exportFridges', async () => {
+    try {
+      const XLSX = require('xlsx');
+      
+      // Lấy danh sách tủ
+      const fridges = db.prepare('SELECT * FROM fridges ORDER BY qr_code').all();
+      const schools = db.prepare('SELECT id, name FROM schools').all();
+      const types = db.prepare('SELECT id, name FROM fridge_types').all();
+        
+      // Tạo bảng dữ liệu với tên trường, loại tủ
+      const wsData = fridges.map(f => {
+        const school = schools.find(s => s.id === f.school_id);
+        const type = types.find(t => t.id === f.fridge_type_id);
+        return [
+          f.qr_code || '',
+          type?.name || '(chưa phân loại)',
+          school?.name || '-',
+          f.delivery_date || '',
+          f.last_rotation_date || '',
+          f.notes || '',
+          f.qr_image_path ? 'Có' : '',
+          f.fridge_image_path ? 'Có' : '',
+        ];
+      });
+        
+      const ws = XLSX.utils.aoa_to_sheet(
+        [['Mã QR', 'Loại tủ', 'Điểm trường', 'Ngày cấp', 'Ngày luân chuyển gần nhất', 'Ghi chú', 'Có ảnh QR', 'Có ảnh tủ'],
+         ...wsData]
+      );
+      
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Danh sách tủ');
+      
+      const excelBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'buffer' });
+      return { ok: true, data: Buffer.from(excelBuffer).toString('base64') };
+    } catch (e) {
+      console.error('Excel export error:', e);
+      return { ok: false, message: 'Lỗi xuất Excel: ' + e.message };
+    }
+  });
+  
+  // Xuất lịch sử luân chuyển ra Excel
+  ipcMain.handle('excel:exportHistory', async () => {
+    try {
+      const XLSX = require('xlsx');
+      
+      const history = db.prepare(`
+        SELECT h.id, h.rotation_date, h.reason,
+               sf.name AS from_school_name, st.name AS to_school_name
+        FROM rotation_history h
+        LEFT JOIN schools sf ON sf.id = h.from_school_id
+        LEFT JOIN schools st ON st.id = h.to_school_id
+        ORDER BY h.rotation_date DESC
+      `).all();
+        
+      const wsData = history.map(h => [
+        h.rotation_date || '',
+        h.from_school_name || '-',
+        h.to_school_name || '-',
+        h.reason || '',
+      ]);
+        
+      const ws = XLSX.utils.aoa_to_sheet(
+        [['Ngày luân chuyển', 'Từ trường', 'Đến trường', 'Lý do'],
+         ...wsData]
+      );
+        
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Lịch sử luân chuyển');
+      
+      const excelBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'buffer' });
+      return { ok: true, data: Buffer.from(excelBuffer).toString('base64') };
+    } catch (e) {
+      console.error('Excel export history error:', e);
+      return { ok: false, message: 'Lỗi xuất Excel: ' + e.message };
+    }
+  });
+  
+  // Nhập danh sách trường từ Excel (dòng: Tên trường, Vị trí, Link Google Maps)
+  ipcMain.handle('excel:importSchools', async (_e, base64Data) => {
+    try {
+      const XLSX = require('xlsx');
+      const buffer = Buffer.from(base64Data, 'base64');
+      const workbook = XLSX.read(buffer, { type: 'buffer' });
+      const sheetName = workbook.SheetNames[0];
+      const worksheet = workbook.Sheets[sheetName];
+      const data = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+        
+      if (!data || data.length < 2) {
+        return { ok: false, message: 'File Excel không có dữ liệu.' };
+      }
+      
+      // Bỏ hàng tiêu đề, giả định cột 1=Tên, 2=Vị trí, 3=Link
+      const schools = data.slice(1).map(row => ({
+        name: String(row[0] || '').trim(),
+        location: String(row[1] || '').trim(),
+        google_maps_url: String(row[2] || '').trim(),
+      })).filter(s => s.name);
+      
+      let count = 0;
+      for (const s of schools) {
+        db.prepare('INSERT OR IGNORE INTO schools(name, location, google_maps_url) VALUES(?, ?, ?)').run(s.name, s.location, s.google_maps_url);
+        count++;
+      }
+      
+      return { ok: true, count };
+    } catch (e) {
+      console.error('Excel import schools error:', e);
+      return { ok: false, message: 'Lỗi nhập Excel: ' + e.message };
+    }
+  });
+  
+  // Nhập danh sách tủ từ Excel (dòng: Mã QR, Loại tủ, Trường, Ngày cấp, Ghi chú)
+  ipcMain.handle('excel:importFridges', async (_e, base64Data) => {
+    try {
+      const XLSX = require('xlsx');
+      const buffer = Buffer.from(base64Data, 'base64');
+      const workbook = XLSX.read(buffer, { type: 'buffer' });
+      const sheetName = workbook.SheetNames[0];
+      const worksheet = workbook.Sheets[sheetName];
+      const data = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+        
+      if (!data || data.length < 2) {
+        return { ok: false, message: 'File Excel không có dữ liệu.' };
+      }
+      
+      const schools = db.prepare('SELECT id, name FROM schools').all();
+      const types = db.prepare('SELECT id, name FROM fridge_types').all();
+      let count = 0;
+      
+      for (const row of data.slice(1)) {
+        if (!row[0]) continue;
+        
+        const qrCode = String(row[0] || '').trim();
+        const typeName = row[1] ? String(row[1]).trim() : null;
+        const schoolName = row[2] ? String(row[2]).trim() : null;
+        const deliveryDate = row[3] ? String(row[3]).trim() : null;
+        const notes = row[4] ? String(row[4]).trim() : null;
+        
+        // Tìm hoặc tạo loại tủ
+        let typeId = null;
+        if (typeName) {
+          let type = types.find(t => t.name === typeName);
+          if (!type) {
+            type = db.prepare('INSERT INTO fridge_types(name) VALUES(?)').run(typeName);
+            const lastId = db.prepare('SELECT last_insert_rowid() as id').get();
+            typeId = lastId.id;
+          } else {
+            typeId = type.id;
+          }
+        }
+        
+        // Tìm hoặc tạo trường
+        let schoolId = null;
+        if (schoolName) {
+          let school = schools.find(s => s.name === schoolName);
+          if (!school) {
+            school = db.prepare('INSERT INTO schools(name) VALUES(?)').run(schoolName);
+          }
+          schoolId = school.id;
+        }
+        
+        // Thêm tủ
+        db.prepare('INSERT INTO fridges(qr_code, fridge_type_id, school_id, delivery_date, notes) VALUES(?, ?, ?, ?, ?)').run(
+          qrCode, typeId, schoolId, deliveryDate, notes || null
+        );
+        count++;
+      }
+      
+      return { ok: true, count };
+    } catch (e) {
+      console.error('Excel import fridges error:', e);
+      return { ok: false, message: 'Lỗi nhập Excel: ' + e.message };
+    }
   });
 
   // Link ngoài (Google Maps) - mở bằng trình duyệt mặc định
@@ -883,5 +1137,4 @@ function registerIpcHandlers(db) {
     return { ok: true };
   });
 }
-
 module.exports = { registerIpcHandlers };

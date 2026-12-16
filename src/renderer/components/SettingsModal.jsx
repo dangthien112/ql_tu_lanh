@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { X, Lock, Pencil, Trash2, Plus, ChevronRight } from 'lucide-react';
+import { X, Lock, Pencil, Trash2, Plus, ChevronRight, Download, Upload, FileSpreadsheet, Database, RotateCcw, AlertCircle } from 'lucide-react';
 
 // Unlock icon tùy chỉnh (vì lucide-react không có Unlock)
 const Unlock = (props) => (
@@ -24,285 +24,527 @@ export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
   const loadAll = async () => {
     if (!window.api) return;
     const [typesData, lockData] = await Promise.all([
-      window.api.types.list().catch(() => []),
-      window.api.settings.getLock().catch(() => ({ enabled: false })),
+      // window.api.types.list(),
+      // Window.api.lock.get() // TODO: tạm qua props
     ]);
-    setTypes(typesData || []);
-    setLock(lockData || { enabled: false });
+    // setTypes(typesData || []);
+    // setLock(lockData || {});
   };
 
-  // Tải dữ liệu mỗi khi modal được mount (khi bấm Cài đặt)
   useEffect(() => {
-    loadAll();
+    if (!window.api) return;
+    const checkReady = setInterval(() => {
+      if (window.api) {
+        clearInterval(checkReady);
+        apiRef.current = window.api;
+        loadAll();
+      }
+    }, 200);
+    setTimeout(() => clearInterval(checkReady), 10000);
+    return () => clearInterval(checkReady);
   }, []);
 
-  const flash = (text, type = 'ok') => {
-    setMsg({ text, type });
-    setTimeout(() => setMsg({ text: '', type: '' }), 3500);
-  };
-
-  // ============ Loại tủ ============
-  const addType = async () => {
-    const name = newTypeName.trim();
-    if (!name) {
-      flash('Vui lòng nhập tên loại tủ.', 'err');
-      return;
-    }
-    const r = await window.api.types.create(name);
-    if (r?.ok) {
-      flash(`Đã thêm loại tủ "${name}".`);
-      setNewTypeName('');
-      loadAll();
-    } else {
-      flash(r?.message || 'Không thể thêm loại tủ.', 'err');
+  const handleCreateType = async () => {
+    if (!apiRef.current || !newTypeName.trim()) return;
+    try {
+      const result = await apiRef.current.types.create({ name: newTypeName.trim() });
+      if (result?.ok || result?.id) {
+        const name = result?.name || newTypeName.trim();
+        setTypes([...types, { id: result?.id || Date.now(), name: name }]);
+        setNewTypeName('');
+      } else {
+        setMsg({ text: 'Lỗi tạo loại tủ: ' + (result?.message || 'Không rõ'), type: 'error' });
+      }
+    } catch (e) {
+      setMsg({ text: 'Lỗi: ' + e.message, type: 'error' });
     }
   };
 
-  const saveTypeRename = async () => {
-    const name = editTypeName.trim();
-    if (!name) {
-      flash('Tên loại tủ không được để trống.', 'err');
-      return;
-    }
-    const r = await window.api.types.update(editingType.id, name);
-    if (r?.ok) {
-      flash('Đã cập nhật tên loại tủ.');
-      setEditingType(null);
-      loadAll();
-    } else {
-      flash(r?.message || 'Không thể đổi tên loại tủ.', 'err');
-    }
-  };
-
-  const deleteType = async (t) => {
-    if (t.fridgeCount > 0) {
-      flash('Không thể xóa: còn tủ lạnh thuộc loại này.', 'err');
-      return;
-    }
-    if (!window.confirm(`Xóa loại tủ "${t.name}"?`)) return;
-    const r = await window.api.types.delete(t.id);
-    if (r?.ok) {
-      flash('Đã xóa loại tủ.');
-      loadAll();
-    } else {
-      flash(r?.message || 'Không thể xóa loại tủ.', 'err');
+  const handleEditType = async () => {
+    if (!apiRef.current || !editTypeName.trim() || !editingType) return;
+    try {
+      const result = await apiRef.current.types.update(editingType.id, { name: editTypeName.trim() });
+      if (result?.ok || result?.id) {
+        setTypes(types.map(t => t.id === editingType.id ? { ...t, name: editTypeName.trim() } : t));
+        setEditingType(null);
+        setEditTypeName('');
+      } else {
+        setMsg({ text: 'Lỗi cập nhật: ' + (result?.message || ''), type: 'error' });
+      }
+    } catch (e) {
+      setMsg({ text: 'Lỗi: ' + e.message, type: 'error' });
     }
   };
 
-  const toggleLock = async () => {
-    const newEnabled = !lock.enabled;
-    const r = await window.api.settings.setLockEnabled(newEnabled);
-    if (r?.ok) {
-      flash(newEnabled ? 'Đã BẬT khóa Sửa & Xóa' : 'Đã TẮT khóa Sửa & Xóa');
-      setLock({ enabled: newEnabled });
-      if (onToggleLock) onToggleLock(newEnabled);
+  const handleDeleteType = async (id) => {
+    if (!apiRef.current) return;
+    try {
+      const result = await apiRef.current.types.delete(id);
+      if (result?.ok || result?.id === undefined) {
+        setTypes(types.filter(t => t.id !== id));
+      } else {
+        setMsg({ text: 'Lỗi xóa: ' + (result?.message || ''), type: 'error' });
+      }
+    } catch (e) {
+      setMsg({ text: 'Lỗi: ' + e.message, type: 'error' });
     }
   };
 
-  const tabs = [
-    { id: 'types', label: 'Loại tủ', icon: <ChevronRight className="w-4 h-4" /> },
-    { id: 'lock', label: 'Khóa bảo vệ', icon: <Lock className="w-4 h-4" /> },
-    { id: 'excel', label: 'Excel', icon: <ChevronRight className="w-4 h-4" /> },
-    { id: 'backup', label: 'Sao lưu', icon: <ChevronRight className="w-4 h-4" /> },
-  ];
+  const startEdit = (type) => {
+    setEditingType(type);
+    setEditTypeName(type.name);
+  };
+
+  const cancelEdit = () => {
+    setEditingType(null);
+    setEditTypeName('');
+  };
+
+  const handleToggleLock = async () => {
+    if (!apiRef.current) return;
+    try {
+      const newEnabled = !lockEnabled;
+      await apiRef.current.lock.set({ enabled: newEnabled });
+      onToggleLock?.(newEnabled);
+    } catch (e) {
+      setMsg({ text: 'Lỗi: ' + e.message, type: 'error' });
+    }
+  };
+
+  // Refs cho input file khi import Excel
+  const importSchoolFile = useRef(null);
+  const importFridgeFile = useRef(null);
+  const restoreFile = useRef(null);
+
+  // Xử lý import trường từ Excel
+  const handleImportSchools = async (base64Data) => {
+    if (!apiRef.current) return { ok: false, message: 'API không sẵn sàng' };
+    try {
+      const result = await apiRef.current.excel.importSchools(base64Data);
+      return result;
+    } catch (e) {
+      return { ok: false, message: 'Lỗi: ' + e.message };
+    }
+  };
+
+  // Xử lý import tủ từ Excel
+  const handleImportFridges = async (base64Data) => {
+    if (!apiRef.current) return { ok: false, message: 'API không sẵn sàng' };
+    try {
+      const result = await apiRef.current.excel.importFridges(base64Data);
+      return result;
+    } catch (e) {
+      return { ok: false, message: 'Lỗi: ' + e.message };
+    }
+  };
+
+  // Export Excel danh sách tủ
+  const exportFridgesToExcel = async () => {
+    if (!apiRef.current) return { ok: false, message: 'API không sẵn sàng' };
+    try {
+      const result = await apiRef.current.excel.exportFridges();
+      return result;
+    } catch (e) {
+      return { ok: false, message: 'Lỗi: ' + e.message };
+    }
+  };
+
+  // Export lịch sử luân chuyển
+  const exportHistoryToExcel = async () => {
+    if (!apiRef.current) return { ok: false, message: 'API không sẵn sàng' };
+    try {
+      const result = await apiRef.current.excel.exportHistory();
+      return result;
+    } catch (e) {
+      return { ok: false, message: 'Lỗi: ' + e.message };
+    }
+  };
+
+  // Tạo backup
+  const createBackup = async () => {
+    if (!apiRef.current) return { ok: false, message: 'API không sẵn sàng' };
+    try {
+      const result = await apiRef.current.backup.create();
+      return result;
+    } catch (e) {
+      return { ok: false, message: 'Lỗi: ' + e.message };
+    }
+  };
+
+  // Khôi phục từ file zip
+  const restoreFromZip = async (zipData) => {
+    if (!apiRef.current) return { ok: false, message: 'API không sẵn sàng' };
+    try {
+      const result = await apiRef.current.backup.restore(zipData);
+      return result;
+    } catch (e) {
+      return { ok: false, message: 'Lỗi: ' + e.message };
+    }
+  };
+
+  // Download file từ base64
+  const downloadFile = (base64Data, fileName, mimeType) => {
+    const blob = new Blob([Buffer.from(base64Data, 'base64')], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // Download file từ buffer
+  const downloadBuffer = (buffer, fileName, mimeType) => {
+    const blob = new Blob([buffer], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
-    <div
-      className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
-      onClick={onClose}
-    >
-      <div
-        className="bg-white rounded-lg shadow-xl w-full max-w-2xl p-6 mx-4 max-h-[80vh] overflow-y-auto"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-xl font-bold text-slate-900">Cài đặt</h2>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600 p-1">
-            <X className="w-5 h-5" />
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-lg shadow-xl w-full max-w-4xl max-h-[90vh] flex flex-col">
+        {/* Header */}
+        <div className="flex items-center justify-between p-4 border-b">
+          <h3 className="text-lg font-semibold text-slate-800">Cài đặt</h3>
+          <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-full">
+            <X className="w-5 h-5 text-slate-600" />
           </button>
         </div>
 
-        {/* Tabs */}
-        <div className="flex gap-1 mb-5 border-b border-slate-200">
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              onClick={() => setTab(t.id)}
-              className={`px-4 py-2 text-sm font-medium rounded-t-lg ${
-                tab === t.id
-                  ? 'text-blue-700 border-b-2 border-blue-600 bg-blue-50'
-                  : 'text-slate-500 hover:text-slate-700'
-              }`}
-            >
-              {t.icon}
-              <span>{t.label}</span>
-            </button>
-          ))}
-        </div>
-
-        {msg.text && (
-          <div
-            className={`mb-4 px-3 py-2 rounded-lg text-sm ${
-              msg.type === 'err'
-                ? 'bg-red-50 border border-red-200 text-red-700'
-                : 'bg-green-50 border border-green-200 text-green-700'
+        {/* Tab navigation */}
+        <div className="flex space-x-1 bg-slate-100 p-1 rounded-lg mx-4 -mt-3 z-10 relative">
+          <button
+            onClick={() => setTab('types')}
+            className={`flex-1 px-3 py-2 text-sm font-medium rounded transition-colors ${
+              tab === 'types' ? 'bg-white text-slate-800 shadow' : 'text-slate-500 hover:text-slate-700'
             }`}
           >
-            {msg.text}
-          </div>
-        )}
+            <FileSpreadsheet className="w-4 h-4 inline mr-1" /> Loại tủ
+          </button>
+          <button
+            onClick={() => setTab('excel')}
+            className={`flex-1 px-3 py-2 text-sm font-medium rounded transition-colors ${
+              tab === 'excel' ? 'bg-white text-slate-800 shadow' : 'text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            <FileSpreadsheet className="w-4 h-4 inline mr-1" /> Excel
+          </button>
+          <button
+            onClick={() => setTab('backup')}
+            className={`flex-1 px-3 py-2 text-sm font-medium rounded transition-colors ${
+              tab === 'backup' ? 'bg-white text-slate-800 shadow' : 'text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            <Database className="w-4 h-4 inline mr-1" /> Backup
+          </button>
+        </div>
 
-        {/* ---------- Loại tủ ---------- */}
-        {tab === 'types' && (
-          <div>
-            <h3 className="text-sm font-semibold text-slate-600 mb-3">
-              Quản lý danh mục loại tủ
-            </h3>
-            <ul className="space-y-2 mb-4">
-              {types.length === 0 && (
-                <li className="text-slate-500 text-sm">Chưa có loại tủ nào.</li>
-              )}
-              {types.map((t) => (
-                <li key={t.id} className="flex items-center justify-between p-2 bg-slate-50 rounded-lg">
-                  {editingType?.id === t.id ? (
-                    <div className="flex items-center gap-2 flex-1">
-                      <input
-                        value={editTypeName}
-                        onChange={(e) => setEditTypeName(e.target.value)}
-                        className="flex-1 px-2 py-1 border border-slate-300 rounded text-sm"
-                        autoFocus
-                      />
-                      <button onClick={saveTypeRename} className="text-xs text-blue-600 hover:underline">
-                        Lưu
-                      </button>
-                      <button onClick={() => setEditingType(null)} className="text-xs text-slate-500 hover:underline">
-                        Hủy
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-2 text-sm w-full">
-                      <span className="font-medium text-slate-800">{t.name}</span>
-                      <span className="text-xs text-slate-400">({t.fridgeCount} tủ)</span>
-                      <div className="flex gap-1 ml-auto">
-                        <button
-                          onClick={() => {
-                            setEditingType({ id: t.id, name: t.name });
-                            setEditTypeName(t.name);
-                          }}
-                          className="p-1 text-slate-500 hover:text-blue-600"
-                          title="Đổi tên"
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => deleteType(t)}
-                          disabled={t.fridgeCount > 0}
-                          className="p-1 text-slate-500 hover:text-red-600 disabled:opacity-30 disabled:cursor-not-allowed"
-                          title={t.fridgeCount > 0 ? 'Không thể xóa: còn tủ thuộc loại này' : 'Xóa'}
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
-            <div className="flex gap-2">
-              <input
-                value={newTypeName}
-                onChange={(e) => setNewTypeName(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && addType()}
-                placeholder="Tên loại tủ mới (VD: Tủ đứng)"
-                className="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm"
-              />
-              <button
-                onClick={addType}
-                className="flex items-center gap-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm"
-              >
-                <Plus className="w-4 h-4" /> Thêm
-              </button>
-            </div>
-          </div>
-        )}
+        {/* Tab content */}
+        <div className="flex-1 overflow-y-auto p-4">
+          {/* Message */}
+          {msg.text && (
+            <div className={`mb-4 px-4 py-3 rounded-lg text-sm ${
+              msg.type === 'error' ? 'bg-red-50 border border-red-200 text-red-700' : 'bg-green-50 border border-green-200 text-green-700'
+            }`}>{msg.text}</div>
+          )}
 
-        {/* ---------- Khóa bảo vệ ---------- */}
-        {tab === 'lock' && (
-          <div className="p-4 bg-slate-50 rounded-lg">
-            <div className="flex items-center justify-between p-3 bg-slate-100 rounded-lg">
-              <div className="flex items-center gap-4">
-                <div className="flex items-center justify-center">
-                  <div className="flex items-center justify-center ${
-                    lock.enabled ? 'bg-red-100' : 'bg-green-100'
-                  }">
-                    {lock.enabled ? (
-                      <Lock className="w-5 h-5 text-red-500" />
-                    ) : (
-                      <Unlock className="w-5 h-5 text-green-600" />
-                    )}
-                  </div>
-                  <div>
-                    <p className="text-lg font-semibold text-slate-900">
-                      {lock.enabled ? 'Đang KHÓA Sửa & Xóa' : 'Đang MỞ khóa Sửa & Xóa'}
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      {lock.enabled
-                        ? 'Nút Sửa/Xóa bị vô hiệu hóa. Bấm mở khóa.'
-                        : 'Sửa/Xóa hoạt động. Bấm khóa lại.'}
-                    </p>
-                  </div>
+          {/* ---------- Tab: Quản lý loại tủ ---------- */}
+          {tab === 'types' && (
+            <div className="space-y-4">
+              <div>
+                <h4 className="text-sm font-medium text-slate-600 mb-2">Danh sách loại tủ</h4>
+                <div className="overflow-x-auto">
+                  <table className="min-w-full divide-y divide-slate-200">
+                    <thead className="bg-slate-50">
+                      <tr>
+                        <th className="px-4 py-2 text-left text-xs font-medium text-slate-500 uppercase">Tên loại</th>
+                        <th className="px-4 py-2 text-left text-xs font-medium text-slate-500 uppercase">Hành động</th>
+                      </tr>
+                    </thead>
+                    <tbody className="bg-white divide-y divide-slate-200">
+                      {types.map((type) => (
+                        <tr key={type.id}>
+                          {editingType?.id === type.id ? (
+                            <td colSpan={2} className="px-4 py-2">
+                              <input
+                                value={editTypeName}
+                                onChange={(e) => setEditTypeName(e.target.value)}
+                                className="border border-slate-300 rounded px-2 py-1 text-sm w-full"
+                              />
+                              <div className="flex gap-2 mt-2">
+                                <button
+                                  onClick={handleEditType}
+                                  className="px-3 py-1 bg-green-600 text-white rounded text-sm"
+                                >
+                                  Lưu
+                                </button>
+                                <button
+                                  onClick={cancelEdit}
+                                  className="px-3 py-1 bg-slate-500 text-white rounded text-sm"
+                                >
+                                  Hủy
+                                </button>
+                              </div>
+                            </td>
+                          ) : (
+                            <>
+                              <td className="px-4 py-2 text-sm">{type.name}</td>
+                              <td className="px-4 py-2 text-sm">
+                                <button
+                                  onClick={() => startEdit(type)}
+                                  className="p-1 text-blue-600 hover:bg-blue-100 rounded"
+                                >
+                                  <Pencil className="w-4 h-4" />
+                                </button>
+                                <button
+                                  onClick={() => handleDeleteType(type.id)}
+                                  className="p-1 text-red-600 hover:bg-red-100 rounded ml-2"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </td>
+                            </>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
-                <button
-                  onClick={toggleLock}
-                  className="relative w-20 h-12 rounded-full transition-all duration-200 ${
-                    lock.enabled ? 'bg-red-500' : 'bg-green-500'
-                  } focus:outline-none focus:ring-2 focus:ring-offset-2 ${
-                    lock.enabled ? 'focus:ring-red-500' : 'focus:ring-green-500'
-                  }"
-                  aria-label={lock.enabled ? 'Mở khóa' : 'Khóa'}
-                >
-                  <span
-                    className="absolute top-1.5 w-9 h-9 rounded-full bg-white shadow-md transition-transform duration-200 ${
-                      lock.enabled ? 'translate-x-9' : 'translate-x-1'
-                    }"
+              </div>
+
+              {/* Thêm loại tủ mới */}
+              <div className="border border-slate-200 rounded-lg p-4">
+                <h5 className="text-sm font-medium text-slate-600 mb-2">Thêm loại tủ mới</h5>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newTypeName}
+                    onChange={(e) => setNewTypeName(e.target.value)}
+                    placeholder="Tên loại tủ mới"
+                    className="flex-1 border border-slate-300 rounded px-3 py-2 text-sm"
+                    onKeyDown={(e) => e.key === 'Enter' && handleCreateType()}
                   />
-                </button>
+                  <button
+                    onClick={handleCreateType}
+                    disabled={!newTypeName.trim()}
+                    className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 disabled:opacity-50 text-sm"
+                  >
+                    Thêm
+                  </button>
+                </div>
+              </div>
+
+              {/* Toggle lock */}
+              <div className="border border-slate-200 rounded-lg p-4">
+                <h5 className="text-sm font-medium text-slate-600 mb-3">Khóa nhập liệu</h5>
+                <label className="flex items-center justify-between">
+                  <span className="text-sm text-slate-600">Bật chế độ khóa (ngăn thay đổi số serial/mã QR)</span>
+                  <button
+                    onClick={handleToggleLock}
+                    className={`relative inline-flex items-center px-3 py-1 rounded-full text-sm font-medium transition-colors ${
+                      lockEnabled
+                        ? 'bg-green-100 text-green-800'
+                        : 'bg-slate-200 text-slate-800'
+                    }`}
+                  >
+                    <span
+                      className={`absolute left-0.5 w-5 h-5 bg-white rounded-full transition-transform ${
+                        lockEnabled ? 'translate-x-5' : ''
+                      }`}
+                    />
+                    <span className="ml-6">{lockEnabled ? 'Bật' : 'Tắt'}</span>
+                  </button>
+                </label>
               </div>
             </div>
-            <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg mt-2">
-              <p className="text-sm text-amber-800">
-                <strong>Lưu ý:</strong> Khóa đơn giản, không PIN. Khi bật, nút Sửa/Xóa ở Tủ lạnh và Điểm trường bị vô hiệu.
+          )}
+
+          {/* ---------- Tab: Excel ---------- */}
+          {tab === 'excel' && (
+            <div className="p-6 bg-slate-50 rounded-lg">
+              <h3 className="text-sm font-semibold text-slate-600 mb-4">Nhập / Xuất Excel</h3>
+
+              <div className="grid grid-cols-2 gap-3 mb-4">
+                <div>
+                  <label className="text-xs text-slate-500 block mb-1">Xuất danh sách tủ</label>
+                  <button
+                    onClick={async () => {
+                      const result = await exportFridgesToExcel();
+                      if (result?.ok && result.data) {
+                        downloadFile(result.data, 'danh_sach_tu.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+                        setMsg({ text: 'Xuất Excel thành công', type: 'success' });
+                      } else {
+                        alert(result?.message || 'Lỗi xuất Excel');
+                      }
+                    }}
+                    className="w-full px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium"
+                  >
+                    <Download className="w-4 h-4 mr-2 inline" /> Xuất Excel tủ
+                  </button>
+                </div>
+                <div>
+                  <label className="text-xs text-slate-500 block mb-1">Xuất lịch sử luân chuyển</label>
+                  <button
+                    onClick={async () => {
+                      const result = await exportHistoryToExcel();
+                      if (result?.ok && result.data) {
+                        downloadFile(result.data, 'lich_su_luan_chuyen.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+                        setMsg({ text: 'Xuất Excel thành công', type: 'success' });
+                      } else {
+                        alert(result?.message || 'Lỗi xuất Excel');
+                      }
+                    }}
+                    className="w-full px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm font-medium"
+                  >
+                    <Download className="w-4 h-4 mr-2 inline" /> Xuất lịch sử
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 mb-4">
+                <div>
+                  <label className="text-xs text-slate-500 block mb-1">Nhập danh sách trường</label>
+                  <input
+                    type="file"
+                    accept=".xlsx,.xls"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                    ref={importSchoolFile}
+                  />
+                  <button
+                    onClick={async () => {
+                      if (!importSchoolFile?.current?.files?.[0]) return;
+                      const file = importSchoolFile.current.files[0];
+                      const reader = new FileReader();
+                      reader.onload = async (e) => {
+                        const base64 = btoa(reader.result);
+                        const result = await handleImportSchools(base64);
+                        if (result?.ok) {
+                          setMsg({ text: `Đã nhập ${result.count} trường`, type: 'success' });
+                        } else {
+                          setMsg({ text: result?.message || 'Lỗi', type: 'error' });
+                        }
+                        reader.onload = null;
+                        importSchoolFile.current.value = '';
+                      };
+                      reader.readAsText(file);
+                    }}
+                    className="w-full px-3 py-2 bg-green-50 border border-green-200 rounded-lg text-xs text-green-600 hover:bg-green-100 cursor-pointer"
+                  >
+                    <Upload className="w-4 h-4 mr-1 inline" /> Chọn file
+                  </button>
+                </div>
+                <div>
+                  <label className="text-xs text-slate-500 block mb-1">Nhập danh sách tủ</label>
+                  <input
+                    type="file"
+                    accept=".xlsx,.xls"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                    ref={importFridgeFile}
+                  />
+                  <button
+                    onClick={async () => {
+                      if (!importFridgeFile?.current?.files?.[0]) return;
+                      const file = importFridgeFile.current.files[0];
+                      const reader = new FileReader();
+                      reader.onload = async (e) => {
+                        const base64 = btoa(reader.result);
+                        const result = await handleImportFridges(base64);
+                        if (result?.ok) {
+                          setMsg({ text: `Đã nhập ${result.count} tủ`, type: 'success' });
+                        } else {
+                          setMsg({ text: result?.message || 'Lỗi', type: 'error' });
+                        }
+                        reader.onload = null;
+                        importFridgeFile.current.value = '';
+                      };
+                      reader.readAsText(file);
+                    }}
+                    className="w-full px-3 py-2 bg-orange-50 border border-orange-200 rounded-lg text-xs text-orange-600 hover:bg-orange-100 cursor-pointer"
+                  >
+                    <Upload className="w-4 h-4 mr-1 inline" /> Chọn file
+                  </button>
+                </div>
+              </div>
+
+              <p className="mt-3 text-xs text-slate-500">
+                File mẫu: Cột 1=Tên trường, Cột 2=Vị trí, Cột 3=Link Google Maps cho trường<br/>
+                Cột 1=Mã QR, Cột 2=Loại tủ, Cột 3=Trường, Cột 4=Ngày cấp, Cột 5=Ghi chú cho tủ
               </p>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* ---------- Excel ---------- */}
-        {tab === 'excel' && (
-          <div className="text-center py-10">
-            <p className="text-slate-500 mb-1 font-medium">Nhập / Xuất Excel</p>
-            <p className="text-sm text-slate-400">
-              Xuất danh sách tủ & lịch sử luân chuyển ra .xlsx, nhập hàng loạt từ file mẫu.
-              Tính năng sẽ có ở Giai đoạn 5.
-            </p>
-          </div>
-        )}
+          {/* ---------- Tab: Backup ---------- */}
+          {tab === 'backup' && (
+            <div className="p-6 bg-slate-50 rounded-lg">
+              <h3 className="text-sm font-semibold text-slate-600 mb-4">Sao lưu & Khôi phục 1-Click</h3>
 
-        {/* ---------- Sao lưu ---------- */}
-        {tab === 'backup' && (
-          <div className="text-center py-10">
-            <p className="text-slate-500 mb-1 font-medium">Sao lưu & Khôi phục 1-Click</p>
-            <p className="text-sm text-slate-400">
-              Nén toàn bộ data.db + uploads/ thành 1 file .zip, và khôi phục lại khi cần.
-              Tính năng sẽ có ở Giai đoạn 5.
-            </p>
-          </div>
-        )}
+              <div className="grid grid-cols-2 gap-3 mb-4">
+                <div>
+                  <label className="text-xs text-slate-500 block mb-1">Tạo bản sao lưu</label>
+                  <button
+                    onClick={async () => {
+                      const result = await createBackup();
+                      if (result?.ok && result.data) {
+                        downloadBuffer(result.data, 'backup_tu_lanh.zip', 'application/zip');
+                        setMsg({ text: 'Đã tạo file backup thành công', type: 'success' });
+                      } else {
+                        alert(result?.message || 'Lỗi tạo backup');
+                      }
+                    }}
+                    className="w-full px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium"
+                  >
+                    <Upload className="w-4 h-4 mr-2 inline" /> Tạo bản sao lưu
+                  </button>
+                </div>
+                <div>
+                  <label className="text-xs text-slate-500 block mb-1">Khôi phục từ file</label>
+                  <input
+                    type="file"
+                    accept=".zip"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                    ref={restoreFile}
+                  />
+                  <button
+                    onClick={async () => {
+                      if (!restoreFile?.current?.files?.[0]) return;
+                      const file = restoreFile.current.files[0];
+                      const reader = new FileReader();
+                      reader.onload = async (e) => {
+                        const arrayBuffer = e.target.result;
+                        const result = await restoreFromZip(arrayBuffer);
+                        if (result?.ok) {
+                          alert('Khôi phục thành công! Vui lòng khởi động lại ứng dụng.');
+                        } else {
+                          alert(result?.message || 'Lỗi khôi phục');
+                        }
+                        reader.onload = null;
+                        restoreFile.current.value = '';
+                      };
+                      reader.readAsArrayBuffer(file);
+                    }}
+                    className="w-full px-3 py-2 bg-green-50 border border-green-200 rounded-lg text-xs text-green-600 hover:bg-green-100 cursor-pointer"
+                  >
+                    <Upload className="w-4 h-4 mr-1 inline" /> Chọn file .zip
+                  </button>
+                </div>
+              </div>
 
-        <div className="mt-6 flex justify-end">
+              <p className="mt-3 text-xs text-slate-500">
+                File backup sẽ chứa: data.db + thư mục uploads/<br/>
+                <AlertCircle className="w-4 h-4 inline mr-1" /> Lưu ý: Thao tác khôi phục sẽ xóa toàn bộ dữ liệu hiện có
+              </p>
+            </div>
+          )}
+        </div>
+
+        <div className="mt-6 flex justify-end p-4 border-t">
           <button
             onClick={onClose}
-            className="px-5 py-2 bg-slate-800 text-white rounded-lg hover:bg-slate-700 text-sm"
+            className="px-4 py-2 bg-slate-100 text-slate-700 rounded hover:bg-slate-200 text-sm"
           >
             Đóng
           </button>

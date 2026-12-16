@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { Plus, Loader2 } from 'lucide-react';
 import Modal from '../components/Modal';
 
@@ -11,6 +11,67 @@ export default function StatsTab() {
 
   const apiRef = useRef(null);
   const [apiReady, setApiReady] = useState(false);
+
+  // State cho việc xem chi tiết nhóm trường
+  const [selectedSchoolCount, setSelectedSchoolCount] = useState(null);
+  const [schoolsInSelectedGroup, setSchoolsInSelectedGroup] = useState([]);
+  const [showSchoolGroupModal, setShowSchoolGroupModal] = useState(false);
+
+  // Logic tính toán số tủ cho mỗi trường (cần chạy sau khi fridges/schools được load)
+  const getFridgeCountBySchool = useCallback((schools, fridges) => {
+    const counts = {};
+    schools.forEach(school => {
+      counts[school.id] = fridges.filter(f => String(f.school_id) === String(school.id)).length;
+    });
+    return counts;
+  }, []);
+
+  // Tính toán schoolFridgeCounts dùng cho stats và việc lọc
+  const schoolFridgeCounts = useMemo(() => getFridgeCountBySchool(schools, fridges), [schools, fridges, getFridgeCountBySchool]);
+
+  // Tính stats by school count: số lượng trường theo số tủ (0, 1, 2, 3, 4, 5+)
+  const statsBySchoolCount = useMemo(() => {
+    const counts = Array(6).fill(0); // 0, 1, 2, 3, 4, 5+
+    schools.forEach(school => {
+      const count = schoolFridgeCounts[school.id] || 0;
+      if (count >= 0 && count <= 5) {
+        counts[count]++;
+      } else {
+        counts[5]++; // 5+
+      }
+    });
+    return counts.map((count, index) => ({
+      num: index === 5 ? '5+' : index,
+      count: count
+    }));
+  }, [schools, schoolFridgeCounts]);
+
+  // Hàm mở modal xem danh sách trường trong nhóm
+  const handleSchoolGroupClick = (num) => {
+    setSelectedSchoolCount(num);
+    // Lọc các trường có số tủ tương ứng
+    const targetCount = num === '5+' ? 5 : parseInt(num);
+    const schoolsInGroup = schools.filter(s => (schoolFridgeCounts[s.id] || 0) === targetCount);
+    setSchoolsInSelectedGroup(schoolsInGroup);
+    setShowSchoolGroupModal(true);
+  };
+
+  // --- Check API ready and load data ---
+  useEffect(() => {
+    if (!window.api) return;
+    const checkReady = setInterval(() => {
+      if (window.api) {
+        clearInterval(checkReady);
+        apiRef.current = window.api;
+        setApiReady(true);
+        loadSchools();
+        loadTypes();
+        loadFridges();
+      }
+    }, 200);
+    setTimeout(() => clearInterval(checkReady), 10000);
+    return () => clearInterval(checkReady);
+  }, [loadSchools, loadTypes, loadFridges]);
 
   const loadSchools = useCallback(async () => {
     if (!window.api) return;
@@ -44,32 +105,12 @@ export default function StatsTab() {
     }
   }, []);
 
-  // --- Check API ready and load data ---
-  useEffect(() => {
-    if (!window.api) return;
-    const checkReady = setInterval(() => {
-      if (window.api) {
-        clearInterval(checkReady);
-        apiRef.current = window.api;
-        setApiReady(true);
-        loadSchools();
-        loadTypes();
-        loadFridges();
-      }
-    }, 200);
-    setTimeout(() => clearInterval(checkReady), 10000);
-    return () => clearInterval(checkReady);
-  }, [loadSchools, loadTypes, loadFridges]);
-
-  const statsByType = types.map(t => ({
-    type: t,
-    count: fridges.filter(f => f.fridge_type_id === t.id).length
-  }));
-
-  const statsBySchoolCount = [0, 1, 2, 3, 4, 5].map(n => ({
-    num: n,
-    count: schools.filter(s => (s.fridge_count ?? 0) === n).length
-  }));
+  const statsByType = useMemo(() => {
+    return types.map(t => ({
+      type: t,
+      count: fridges.filter(f => f.fridge_type_id === t.id).length
+    }));
+  }, [types, fridges]);
 
   if (loading && schools.length === 0 && types.length === 0) {
     return (
@@ -81,6 +122,41 @@ export default function StatsTab() {
       </div>
     );
   }
+
+  // Hàm hiển thị modal chi tiết trường
+  const renderSchoolGroupModal = () => {
+    if (selectedSchoolCount === null || schoolsInSelectedGroup.length === 0) {
+      return null;
+    }
+    return (
+      <Modal
+        title={`Danh sách trường có ${selectedSchoolCount === '5+' ? '5+' : selectedSchoolCount} tủ`}
+        maxWidth="max-w-2xl"
+        onClose={() => setShowSchoolGroupModal(false)}
+      >
+        <div className="max-h-96 overflow-y-auto">
+          <table className="min-w-full divide-y divide-slate-200">
+            <thead className="bg-slate-50">
+              <tr>
+                <th className="px-4 py-2 text-left text-xs font-medium text-slate-500 uppercase">Tên trường</th>
+                <th className="px-4 py-2 text-left text-xs font-medium text-slate-500">Số tủ</th>
+                <th className="px-4 py-2 text-left text-xs font-medium text-slate-500">Mã QR</th>
+              </tr>
+            </thead>
+            <tbody className="bg-white divide-y divide-slate-200">
+              {schoolsInSelectedGroup.map((s, idx) => (
+                <tr key={s.id} className="hover:bg-slate-50">
+                  <td className="px-4 py-2 text-sm">{s.name}</td>
+                  <td className="px-4 py-2 text-sm text-slate-600">{schoolFridgeCounts[s.id] || 0}</td>
+                  <td className="px-4 py-2 text-sm text-slate-500">{s.qr_code || '-'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Modal>
+    );
+  };
 
   return (
     <div className="bg-white border border-slate-300 rounded-lg p-6 shadow-sm">
@@ -161,7 +237,7 @@ export default function StatsTab() {
             </thead>
             <tbody className="bg-white divide-y divide-slate-200">
               {statsBySchoolCount.map(({ num, count }) => (
-                <tr key={num} className="hover:bg-slate-50">
+                <tr key={num} className="hover:bg-slate-50" onClick={() => handleSchoolGroupClick(num)}>
                   <td className="px-4 py-2">{num === 5 ? '5+' : num}</td>
                   <td className="px-4 py-2">{count}</td>
                 </tr>
@@ -170,6 +246,9 @@ export default function StatsTab() {
           </table>
         </div>
       </div>
+
+      {/* Hiển thị modal chi tiết trường */}
+      {renderSchoolGroupModal()}
     </div>
   );
 }
