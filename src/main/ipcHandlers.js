@@ -8,19 +8,18 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const sharp = require('sharp');
-const { getDataRoot, getUploadsDir, initDatabase, reinitDb } = require('./db');
-
+const { getDataRoot, getUploadsDir, initDatabase, reinitDb, getDb } = require('./db');
 function hashPin(pin) {
   return crypto.createHash('sha256').update(String(pin)).digest('hex');
 }
 
 function getSetting(db, key) {
-  const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
+  const row = getDb().prepare('SELECT value FROM settings WHERE key = ?').get(key);
   return row ? row.value : null;
 }
 
 function setSetting(db, key, value) {
-  db.prepare('INSERT OR REPLACE INTO settings(key, value) VALUES(?, ?)').run(key, String(value));
+  getDb().prepare('INSERT OR REPLACE INTO settings(key, value) VALUES(?, ?)').run(key, String(value));
 }
 
 /** Bỏ dấu tiếng Việt + chuẩn hóa làm tên thư mục an toàn: "TH A Lưới 1" -> "th_a_luoi_1" */
@@ -40,7 +39,7 @@ function slugify(name) {
 function fridgeImageDir(db, schoolId, qrCode) {
   let schoolName = '';
   if (schoolId) {
-    const row = db.prepare('SELECT name FROM schools WHERE id = ?').get(Number(schoolId));
+    const row = getDb().prepare('SELECT name FROM schools WHERE id = ?').get(Number(schoolId));
     if (row) schoolName = row.name;
   }
   const schoolSeg = slugify(schoolName) || 'chua_gan_truong';
@@ -90,7 +89,7 @@ function removeImageFiles(relPaths) {
  * Trả về { qrPath, frPath } (đường dẫn tương đối hoặc '').
  */
 async function handleFridgeImages(db, id, data, newQr, newSchoolId) {
-  const current = db.prepare('SELECT * FROM fridges WHERE id = ?').get(id);
+  const current = getDb().prepare('SELECT * FROM fridges WHERE id = ?').get(id);
   const oldQr = current?.qr_code || '';
   const dir = fridgeImageDir(db, newSchoolId, newQr);
   const dirRel = path.relative(getDataRoot(), dir).split(path.sep).join('/');
@@ -297,7 +296,7 @@ async function tryDecodeCenterRegion(buffer, readBarcodesFromImageData) {
 function registerIpcHandlers(db) {
   // ============ KHỎI SỰ DB ============
   ipcMain.handle('db:ping', () => 'pong');
-  ipcMain.handle('db:countFridges', () => db.prepare('SELECT COUNT(*) c FROM fridges').get().c);
+  ipcMain.handle('db:countFridges', () => getDb().prepare('SELECT COUNT(*) c FROM fridges').get().c);
 
   // ============ TRƯỜNG (schools) ============
   ipcMain.handle('schools:list', (_e, filter = {}) => {
@@ -345,7 +344,7 @@ function registerIpcHandlers(db) {
 
     // Gắn thống kê loại tủ tại mỗi trường
     const typeStatMap = {};
-    db.prepare(
+    getDb().prepare(
       `SELECT f.school_id, t.name AS type_name, COUNT(*) AS c
        FROM fridges f
        JOIN fridge_types t ON t.id = f.fridge_type_id
@@ -361,7 +360,7 @@ function registerIpcHandlers(db) {
   });
 
   ipcMain.handle('schools:get', (_e, id) => {
-    return db.prepare('SELECT * FROM schools WHERE id = ?').get(Number(id)) || null;
+    return getDb().prepare('SELECT * FROM schools WHERE id = ?').get(Number(id)) || null;
   });
 
   ipcMain.handle('schools:create', (_e, data = {}) => {
@@ -402,19 +401,19 @@ function registerIpcHandlers(db) {
         message: `Không thể xóa: điểm trường này đang còn ${count} tủ lạnh. Hãy luân chuyển hết tủ đi trước.`,
       };
     }
-    db.prepare('DELETE FROM schools WHERE id = ?').run(Number(id));
+    getDb().prepare('DELETE FROM schools WHERE id = ?').run(Number(id));
     return { ok: true, message: 'Đã xóa điểm trường.' };
   });
 
   // Xóa tất cả điểm trường không có tủ (0 tủ) - dùng để dọn dẹp
   ipcMain.handle('schools:deleteEmpty', () => {
-    const schools = db.prepare('SELECT id FROM schools WHERE (SELECT COUNT(*) FROM fridges f WHERE f.school_id = schools.id) = 0').all();
+    const schools = getDb().prepare('SELECT id FROM schools WHERE (SELECT COUNT(*) FROM fridges f WHERE f.school_id = schools.id) = 0').all();
     if (schools.length === 0) {
       return { ok: true, count: 0, message: 'Không có trường nào đang trống để xóa.' };
     }
     const ids = schools.map(s => s.id);
     const placeholders = ids.map(() => '?').join(',');
-    db.prepare(`DELETE FROM schools WHERE id IN (${placeholders})`).run(...ids);
+    getDb().prepare(`DELETE FROM schools WHERE id IN (${placeholders})`).run(...ids);
     return { ok: true, count: ids.length, message: `Đã xóa ${ids.length} điểm trường trống.` };
   });
 
@@ -433,9 +432,9 @@ function registerIpcHandlers(db) {
 
   // ============ LOẠI TỦ (fridge_types) ============
   ipcMain.handle('types:list', () => {
-    const types = db.prepare('SELECT * FROM fridge_types ORDER BY name COLLATE NOCASE ASC').all();
+    const types = getDb().prepare('SELECT * FROM fridge_types ORDER BY name COLLATE NOCASE ASC').all();
     const counts = {};
-    db.prepare('SELECT fridge_type_id, COUNT(*) AS c FROM fridges GROUP BY fridge_type_id')
+    getDb().prepare('SELECT fridge_type_id, COUNT(*) AS c FROM fridges GROUP BY fridge_type_id')
       .all()
       .forEach((r) => (counts[r.fridge_type_id] = r.c));
     return types.map((t) => ({ ...t, fridgeCount: counts[t.id] || 0 }));
@@ -444,27 +443,27 @@ function registerIpcHandlers(db) {
   ipcMain.handle('types:create', (_e, name) => {
     name = String(name || '').trim();
     if (!name) return { ok: false, message: 'Tên loại tủ không được để trống.' };
-    const exists = db.prepare('SELECT id FROM fridge_types WHERE name = ? COLLATE NOCASE').get(name);
+    const exists = getDb().prepare('SELECT id FROM fridge_types WHERE name = ? COLLATE NOCASE').get(name);
     if (exists) return { ok: false, message: `Loại tủ "${name}" đã tồn tại.` };
-    const result = db.prepare('INSERT INTO fridge_types(name) VALUES(?)').run(name);
+    const result = getDb().prepare('INSERT INTO fridge_types(name) VALUES(?)').run(name);
     return { ok: true, id: Number(result.lastInsertRowid) };
   });
 
   ipcMain.handle('types:update', (_e, id, name) => {
     name = String(name || '').trim();
     if (!name) return { ok: false, message: 'Tên loại tủ không được để trống.' };
-    const result = db.prepare('UPDATE fridge_types SET name = ? WHERE id = ?').run(name, Number(id));
+    const result = getDb().prepare('UPDATE fridge_types SET name = ? WHERE id = ?').run(name, Number(id));
     return result.changes > 0
       ? { ok: true }
       : { ok: false, message: 'Không tìm thấy loại tủ để cập nhật.' };
   });
 
   ipcMain.handle('types:delete', (_e, id) => {
-    const count = db.prepare('SELECT COUNT(*) AS c FROM fridges WHERE fridge_type_id = ?').get(Number(id)).c;
+    const count = getDb().prepare('SELECT COUNT(*) AS c FROM fridges WHERE fridge_type_id = ?').get(Number(id)).c;
     if (count > 0) {
       return { ok: false, message: `Không thể xóa: còn ${count} tủ lạnh thuộc loại này. Hãy chuyển loại tủ của các tủ đó trước.` };
     }
-    db.prepare('DELETE FROM fridge_types WHERE id = ?').run(Number(id));
+    getDb().prepare('DELETE FROM fridge_types WHERE id = ?').run(Number(id));
     return { ok: true, message: 'Đã xóa loại tủ.' };
   });
 
@@ -570,7 +569,7 @@ function registerIpcHandlers(db) {
     }
 
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-    const total = db.prepare(`SELECT COUNT(*) c FROM fridges f ${whereSql}`).get(...params).c;
+    const total = getDb().prepare(`SELECT COUNT(*) c FROM fridges f ${whereSql}`).get(...params).c;
 
     const ps = Math.max(1, Number(pageSize) || 30);
     const pg = Math.max(1, Number(page) || 1);
@@ -611,15 +610,15 @@ function registerIpcHandlers(db) {
     const qr = String(data.qr_code || '').trim();
     if (!qr) return { ok: false, message: 'Mã QR không được để trống.' };
 
-    const dup = db.prepare('SELECT id FROM fridges WHERE qr_code = ? COLLATE NOCASE').get(qr);
+    const dup = getDb().prepare('SELECT id FROM fridges WHERE qr_code = ? COLLATE NOCASE').get(qr);
     if (dup) return { ok: false, message: `Mã QR "${qr}" đã tồn tại trong hệ thống.` };
 
     const schoolId = data.school_id ? Number(data.school_id) : null;
     const typeId = data.fridge_type_id ? Number(data.fridge_type_id) : null;
-    if (schoolId && !db.prepare('SELECT id FROM schools WHERE id = ?').get(schoolId)) {
+    if (schoolId && !getDb().prepare('SELECT id FROM schools WHERE id = ?').get(schoolId)) {
       return { ok: false, message: 'Điểm trường đã chọn không tồn tại.' };
     }
-    if (typeId && !db.prepare('SELECT id FROM fridge_types WHERE id = ?').get(typeId)) {
+    if (typeId && !getDb().prepare('SELECT id FROM fridge_types WHERE id = ?').get(typeId)) {
       return { ok: false, message: 'Loại tủ đã chọn không tồn tại.' };
     }
 
@@ -633,11 +632,11 @@ function registerIpcHandlers(db) {
 
     try {
       const images = await handleFridgeImages(db, id, data, qr, schoolId);
-      db.prepare('UPDATE fridges SET qr_image_path = ?, fridge_image_path = ? WHERE id = ?')
+      getDb().prepare('UPDATE fridges SET qr_image_path = ?, fridge_image_path = ? WHERE id = ?')
         .run(images.qrPath, images.frPath, id);
     } catch (e) {
       // Lỗi ảnh (định dạng hỏng...) → hủy cả bản ghi mới để dữ liệu sạch
-      db.prepare('DELETE FROM fridges WHERE id = ?').run(id);
+      getDb().prepare('DELETE FROM fridges WHERE id = ?').run(id);
       return { ok: false, message: 'Không đọc được ảnh, vui lòng thử file khác.' };
     }
 
@@ -647,11 +646,11 @@ function registerIpcHandlers(db) {
   // Sửa tủ: cập nhật thông tin + ảnh (di chuyển file ảnh nếu đổi trường/mã QR)
   ipcMain.handle('fridges:update', async (_e, id, data = {}) => {
     id = Number(id);
-    const current = db.prepare('SELECT * FROM fridges WHERE id = ?').get(id);
+    const current = getDb().prepare('SELECT * FROM fridges WHERE id = ?').get(id);
     if (!current) return { ok: false, message: 'Không tìm thấy tủ lạnh cần cập nhật.' };
 
     const qr = String(data.qr_code ?? current.qr_code).trim();
-    const dup = db.prepare('SELECT id FROM fridges WHERE qr_code = ? COLLATE NOCASE AND id != ?').get(qr, id);
+    const dup = getDb().prepare('SELECT id FROM fridges WHERE qr_code = ? COLLATE NOCASE AND id != ?').get(qr, id);
     if (dup) return { ok: false, message: `Mã QR "${qr}" đã tồn tại trong hệ thống.` };
 
     const schoolId = data.school_id ? Number(data.school_id) : null;
@@ -665,7 +664,7 @@ function registerIpcHandlers(db) {
       return { ok: false, message: 'Không đọc được ảnh, vui lòng thử file khác.' };
     }
 
-    db.prepare(
+    getDb().prepare(
       `UPDATE fridges SET qr_code = ?, fridge_type_id = ?, school_id = ?, delivery_date = ?, notes = ?,
               qr_image_path = ?, fridge_image_path = ?, updated_at = datetime('now')
        WHERE id = ?`
@@ -684,16 +683,16 @@ function registerIpcHandlers(db) {
 
   // Xóa tủ: xóa bản ghi + file ảnh + lịch sử luân chuyển (bọc trong transaction)
   ipcMain.handle('fridges:delete', (_e, id) => {
-    const f = db.prepare('SELECT * FROM fridges WHERE id = ?').get(Number(id));
+    const f = getDb().prepare('SELECT * FROM fridges WHERE id = ?').get(Number(id));
     if (!f) return { ok: false, message: 'Không tìm thấy tủ lạnh.' };
 
     // Bắt đầu transaction bằng API của better-sqlite3
-    const deleteTx = db.transaction(() => {
+    const deleteTx = getDb().transaction(() => {
       // 1. Xóa các bản ghi lịch sử luân chuyển liên quan trước (tránh FOREIGN KEY constraint)
-      db.prepare('DELETE FROM rotation_history WHERE fridge_id = ?').run(Number(id));
+      getDb().prepare('DELETE FROM rotation_history WHERE fridge_id = ?').run(Number(id));
 
       // 2. Xóa bản ghi tủ sau khi đã xóa lịch sử
-      db.prepare('DELETE FROM fridges WHERE id = ?').run(Number(id));
+      getDb().prepare('DELETE FROM fridges WHERE id = ?').run(Number(id));
 
       // 3. Dọn dẹp file ảnh và thư mục
       // Xóa file ảnh riêng lẻ nếu tồn tại
@@ -752,27 +751,27 @@ function registerIpcHandlers(db) {
 
     try {
       // 1. Kiem tra tu ton tai
-      const fridge = db.prepare('SELECT * FROM fridges WHERE id = ?').get(fridgeId);
+      const fridge = getDb().prepare('SELECT * FROM fridges WHERE id = ?').get(fridgeId);
       if (!fridge) return { ok: false, message: 'Tu lanh khong ton tai.' };
 
       // 2. Kiem tra truong dich ton tai
-      const school = db.prepare('SELECT * FROM schools WHERE id = ?').get(targetSchoolId);
+      const school = getDb().prepare('SELECT * FROM schools WHERE id = ?').get(targetSchoolId);
       if (!school) return { ok: false, message: 'Truong dich khong ton tai.' };
 
       // 3. Cap nhat school_id tu
       const oldSchoolId = fridge.school_id;
-      db.prepare("UPDATE fridges SET school_id = ?, last_rotation_date = ?, updated_at = datetime('now') WHERE id = ?")
+      getDb().prepare("UPDATE fridges SET school_id = ?, last_rotation_date = ?, updated_at = datetime('now') WHERE id = ?")
         .run(targetSchoolId, rotationDate, fridgeId);
 
       // 4. Luu lich su luan chuyen
-      db.prepare('INSERT INTO rotation_history (fridge_id, from_school_id, to_school_id, rotation_date, reason) VALUES (?, ?, ?, ?, ?)')
+      getDb().prepare('INSERT INTO rotation_history (fridge_id, from_school_id, to_school_id, rotation_date, reason) VALUES (?, ?, ?, ?, ?)')
         .run(fridgeId, oldSchoolId, targetSchoolId, rotationDate, reason);
 
       // 5. Di chuyển nguyên thư mục tủ sang trường mới
       if (fridge.fridge_image_path || fridge.qr_image_path) {
         // Lấy tên trường cũ và mới
-        const oldSchool = db.prepare('SELECT name FROM schools WHERE id = ?').get(oldSchoolId);
-        const newSchool = db.prepare('SELECT name FROM schools WHERE id = ?').get(targetSchoolId);
+        const oldSchool = getDb().prepare('SELECT name FROM schools WHERE id = ?').get(oldSchoolId);
+        const newSchool = getDb().prepare('SELECT name FROM schools WHERE id = ?').get(targetSchoolId);
 
         if (oldSchool && newSchool) {
           const oldSchoolName = oldSchool.name;
@@ -828,7 +827,7 @@ function registerIpcHandlers(db) {
               const newFridgeRelPath = path.relative(getDataRoot(), path.join(newFridgeDir, path.basename(fridge.fridge_image_path || ''))).split(path.sep).join('/');
               const newQrRelPath = path.relative(getDataRoot(), path.join(newFridgeDir, path.basename(fridge.qr_image_path || ''))).split(path.sep).join('/');
 
-              db.prepare("UPDATE fridges SET fridge_image_path = ?, qr_image_path = ? WHERE id = ?").run(newFridgeRelPath, newQrRelPath, fridgeId);
+              getDb().prepare("UPDATE fridges SET fridge_image_path = ?, qr_image_path = ? WHERE id = ?").run(newFridgeRelPath, newQrRelPath, fridgeId);
             } catch (e) {
               // Fallback cho lỗi rename (ví dụ: khác ổ đĩa trên Windows)
               console.warn(`[MOVE_IMG] Lỗi rename, thử copy/rm: ${e.message}`);
@@ -840,7 +839,7 @@ function registerIpcHandlers(db) {
                 const newFridgeRelPath = path.relative(getDataRoot(), path.join(newFridgeDir, path.basename(fridge.fridge_image_path || ''))).split(path.sep).join('/');
                 const newQrRelPath = path.relative(getDataRoot(), path.join(newFridgeDir, path.basename(fridge.qr_image_path || ''))).split(path.sep).join('/');
 
-                db.prepare("UPDATE fridges SET fridge_image_path = ?, qr_image_path = ? WHERE id = ?").run(newFridgeRelPath, newQrRelPath, fridgeId);
+                getDb().prepare("UPDATE fridges SET fridge_image_path = ?, qr_image_path = ? WHERE id = ?").run(newFridgeRelPath, newQrRelPath, fridgeId);
               } catch (e2) {
                 console.error(`[MOVE_IMG] Lỗi copy folder: ${e2.message}`);
               }
@@ -873,7 +872,7 @@ function registerIpcHandlers(db) {
         return r;
       }
       if (r.code) {
-        const dup = db.prepare('SELECT COUNT(*) c FROM fridges WHERE qr_code = ? COLLATE NOCASE').get(r.code);
+        const dup = getDb().prepare('SELECT COUNT(*) c FROM fridges WHERE qr_code = ? COLLATE NOCASE').get(r.code);
         return { ok: true, code: r.code, isDuplicate: dup.c > 0 };
       }
       return { ok: true, code: null };
@@ -893,13 +892,13 @@ function registerIpcHandlers(db) {
       const zip = new AdmZip();
       
       // 1. Checkpoint WAL để đảm bảo dữ liệu mới nhất ghi vào data.db
-      db.pragma('wal_checkpoint(TRUNCATE)');
+      getDb().pragma('wal_checkpoint(TRUNCATE)');
       
       // 2. Tạo bản sao an toàn của database đang chạy bằng hàm backup() của better-sqlite3
       // Lấy đường dẫn file database đang mở từ db.name
       const actualDbPath = db.name;
       const tempDbPath = '/tmp/backup_data.db';
-      db.backup(tempDbPath); // An toàn, không bị khóa file, tự động xử lý WAL
+      getDb().backup(tempDbPath); // An toàn, không bị khóa file, tự động xử lý WAL
       
       // 3. Thêm bản sao data.db vào zip gốc (đặt thẳng tên file data.db ở thư mục gốc)
       zip.addLocalFile(tempDbPath, '', 'data.db');
@@ -997,9 +996,9 @@ function registerIpcHandlers(db) {
       const XLSX = require('xlsx');
       
       // Lấy danh sách tủ
-      const fridges = db.prepare('SELECT * FROM fridges ORDER BY qr_code').all();
-      const schools = db.prepare('SELECT id, name FROM schools').all();
-      const types = db.prepare('SELECT id, name FROM fridge_types').all();
+      const fridges = getDb().prepare('SELECT * FROM fridges ORDER BY qr_code').all();
+      const schools = getDb().prepare('SELECT id, name FROM schools').all();
+      const types = getDb().prepare('SELECT id, name FROM fridge_types').all();
         
       // Tạo bảng dữ liệu với tên trường, loại tủ
       const wsData = fridges.map(f => {
@@ -1038,7 +1037,7 @@ function registerIpcHandlers(db) {
     try {
       const XLSX = require('xlsx');
       
-      const history = db.prepare(`
+      const history = getDb().prepare(`
         SELECT h.id, h.rotation_date, h.reason,
                sf.name AS from_school_name, st.name AS to_school_name
         FROM rotation_history h
@@ -1095,7 +1094,7 @@ function registerIpcHandlers(db) {
       
       let count = 0;
       for (const s of schools) {
-        db.prepare('INSERT OR IGNORE INTO schools(name, location, google_maps_url) VALUES(?, ?, ?)').run(s.name, s.location, s.google_maps_url);
+        getDb().prepare('INSERT OR IGNORE INTO schools(name, location, google_maps_url) VALUES(?, ?, ?)').run(s.name, s.location, s.google_maps_url);
         count++;
       }
       
@@ -1122,8 +1121,8 @@ function registerIpcHandlers(db) {
         return { ok: false, message: 'File Excel không có dữ liệu.' };
       }
       
-      const schools = db.prepare('SELECT id, name FROM schools').all();
-      const types = db.prepare('SELECT id, name FROM fridge_types').all();
+      const schools = getDb().prepare('SELECT id, name FROM schools').all();
+      const types = getDb().prepare('SELECT id, name FROM fridge_types').all();
       let count = 0;
       
       for (const row of data.slice(1)) {
@@ -1140,8 +1139,8 @@ function registerIpcHandlers(db) {
         if (typeName) {
           let type = types.find(t => t.name === typeName);
           if (!type) {
-            type = db.prepare('INSERT INTO fridge_types(name) VALUES(?)').run(typeName);
-            const lastId = db.prepare('SELECT last_insert_rowid() as id').get();
+            type = getDb().prepare('INSERT INTO fridge_types(name) VALUES(?)').run(typeName);
+            const lastId = getDb().prepare('SELECT last_insert_rowid() as id').get();
             typeId = lastId.id;
           } else {
             typeId = type.id;
@@ -1153,13 +1152,13 @@ function registerIpcHandlers(db) {
         if (schoolName) {
           let school = schools.find(s => s.name === schoolName);
           if (!school) {
-            school = db.prepare('INSERT INTO schools(name) VALUES(?)').run(schoolName);
+            school = getDb().prepare('INSERT INTO schools(name) VALUES(?)').run(schoolName);
           }
           schoolId = school.id;
         }
         
         // Thêm tủ
-        db.prepare('INSERT INTO fridges(qr_code, fridge_type_id, school_id, delivery_date, notes) VALUES(?, ?, ?, ?, ?)').run(
+        getDb().prepare('INSERT INTO fridges(qr_code, fridge_type_id, school_id, delivery_date, notes) VALUES(?, ?, ?, ?, ?)').run(
           qrCode, typeId, schoolId, deliveryDate, notes || null
         );
         count++;
@@ -1177,7 +1176,7 @@ function registerIpcHandlers(db) {
     try {
       const XLSX = require('xlsx');
       
-      const schools = db.prepare('SELECT id, name, location, google_maps_url FROM schools ORDER BY name COLLATE NOCASE ASC').all();
+      const schools = getDb().prepare('SELECT id, name, location, google_maps_url FROM schools ORDER BY name COLLATE NOCASE ASC').all();
         
       const wsData = schools.map(s => [
         s.name,

@@ -42,16 +42,27 @@ function initDatabase() {
   runMigrations(db);
   return db;
 }
-
+ 
 /**
  * Đóng kết nối database cũ và mở lại kết nối mới
  */
 function reinitDb() {
   if (global_sqliteDb) {
-    global_sqliteDb.close();
+    try {
+      global_sqliteDb.close();
+    } catch (e) {
+      console.error('Error closing database:', e);
+    }
   }
   global_sqliteDb = initDatabase();
   return global_sqliteDb;
 }
-
-module.exports = { initDatabase, reinitDb, getDataRoot, getDbPath, getUploadsDir };
+ 
+/**
+ * Trả về kết nối database đang mở (cái đã được gọi initDatabase hoặc reinitDb)
+ */
+function getDb() {
+  return global_sqliteDb;
+}
+ 
+module.exports = { initDatabase, reinitDb, getDataRoot, getDbPath, getUploadsDir, getDb };
