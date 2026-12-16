@@ -78,6 +78,10 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
 
   const apiRef = useRef(null);
 
+  // Refs cho file input Ảnh QR và Ảnh tủ
+  const qrInputRef = useRef(null);
+  const fridgeInputRef = useRef(null);
+
   // --- Load schools & types on mount ---
   useEffect(() => {
     if (!window.api) return;
