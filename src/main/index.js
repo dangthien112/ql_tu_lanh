@@ -55,8 +55,8 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
-  const db = initDatabase();
-  registerIpcHandlers(db);
+  global.sqliteDb = initDatabase();
+  registerIpcHandlers(global.sqliteDb);
 
   // Protocol app-img://: renderer gọi api.toLocalUrl('uploads/.../img.jpg')
   // → URL dạng app-img:///<encodeURIComponent(relPath)> → serve file từ thư mục gốc

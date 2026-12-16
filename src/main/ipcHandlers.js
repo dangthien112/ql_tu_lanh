@@ -7,7 +7,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const sharp = require('sharp');
-const { getDataRoot, getUploadsDir } = require('./db');
+const { getDataRoot, getUploadsDir, initDatabase } = require('./db');
 
 function hashPin(pin) {
   return crypto.createHash('sha256').update(String(pin)).digest('hex');
@@ -891,17 +891,23 @@ function registerIpcHandlers(db) {
       const AdmZip = require('adm-zip');
       const zip = new AdmZip();
       
-      // Thêm data.db
-      const dbPath = getDataRoot();
-      if (fs.existsSync(dbPath)) {
-        zip.addLocalFile(dbPath);
-      }
+      // 1. Checkpoint WAL để đảm bảo dữ liệu mới nhất ghi vào data.db
+      db.pragma('wal_checkpoint(TRUNCATE)');
       
-      // Thêm toàn bộ uploads/
+      // 2. Tạo bản sao tạm của data.db rồi nén vào zip gốc
+      const dbPath = getDataRoot();
+      const tempDbPath = '/tmp/backup_data.db';
+      fs.copyFileSync(dbPath, tempDbPath);
+      zip.addLocalFile(tempDbPath, '', 'data.db'); // Thêm file gốc
+      
+      // 3. Thêm toàn bộ uploads/
       const uploadsPath = getUploadsDir();
       if (fs.existsSync(uploadsPath)) {
         zip.addLocalFolder(uploadsPath, 'uploads');
       }
+      
+      // 4. Dọn file tạm
+      fs.unlinkSync(tempDbPath);
       
       const zipBuffer = zip.toBuffer();
       return { ok: true, data: zipBuffer.toString('base64') };
@@ -929,20 +935,33 @@ function registerIpcHandlers(db) {
       const AdmZip = require('adm-zip');
       const zip = new AdmZip(buffer);
       
+      // Kiểm tra có entry data.db không
+      const entries = zip.getEntries();
+      const hasDb = entries.some(e => e.entryName === 'data.db' || e.entryName === './data.db');
+      if (!hasDb) {
+        return { ok: false, message: 'File sao lưu không hợp lệ, thiếu dữ liệu data.db' };
+      }
+      
       // Xóa thư mục uploads hiện tại trước
       const uploadsPath = getUploadsDir();
       if (fs.existsSync(uploadsPath)) {
         fs.rmSync(uploadsPath, { recursive: true, force: true });
       }
       
+      // Xóa cũ data.db và các file WAL/SHM cũ
+      const dbPath = getDataRoot();
+      ['data.db', 'data.db-wal', 'data.db-shm'].forEach(f => {
+        const fp = path.join(dbPath, f);
+        if (fs.existsSync(fp)) fs.unlinkSync(fp);
+      });
+      
       // Giải nén file
       zip.extractAllTo('/tmp/restore_temp', true);
       
       // Di chuyển data.db
       const tempDb = '/tmp/restore_temp/data.db';
-      const targetDb = getDataRoot();
       if (fs.existsSync(tempDb)) {
-        fs.copyFileSync(tempDb, targetDb);
+        fs.copyFileSync(tempDb, dbPath);
       }
       
       // Di chuyển uploads
@@ -954,7 +973,14 @@ function registerIpcHandlers(db) {
       // Dọn thư mục tạm
       fs.rmSync('/tmp/restore_temp', { recursive: true, force: true });
       
-      return { ok: true };
+      // Đóng db và mở lại để app dùng được dữ liệu đã restore
+      if (global.sqliteDb) {
+        global.sqliteDb.close();
+      }
+      global.sqliteDb = initDatabase();
+      registerIpcHandlers(global.sqliteDb);
+      
+      return { ok: true, message: 'Khôi phục thành công! Vui lòng khởi động lại ứng dụng.' };
     } catch (e) {
       console.error('Restore error:', e);
       return { ok: false, message: 'Lỗi khôi phục: ' + e.message };
