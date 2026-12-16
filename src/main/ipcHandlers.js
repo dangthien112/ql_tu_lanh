@@ -6,6 +6,7 @@ const { ipcMain } = require('electron');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
 const sharp = require('sharp');
 const { getDataRoot, getUploadsDir, initDatabase } = require('./db');
 
