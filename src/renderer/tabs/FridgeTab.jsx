@@ -736,13 +736,13 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
           onClose={closeForm}
           footer={
             <>
-              <button onClick={closeForm} className="px-4 py-2 text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200">
+              <button onClick={closeForm} className="px-4 py-2 text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 shrink-0">
                 Hủy
               </button>
               <button
                 onClick={handleSubmit}
                 disabled={lockEnabled}
-                className={`px-4 py-2 rounded-lg font-medium ${
+                className={`px-4 py-2 rounded-lg font-medium shrink-0 ${
                   lockEnabled
                     ? 'bg-slate-300 text-slate-500 cursor-not-allowed'
                     : 'bg-blue-600 text-white hover:bg-blue-700'
@@ -753,133 +753,146 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
             </>
           }
         >
-          <div className="space-y-5">
-            {/* Lock warning */}
-            {lockEnabled && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700 flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 flex-shrink-0" />
-                <span>Chế độ khóa đang BẬT — không thể lưu thay đổi. Tắt khóa ở Cài đặt để tiếp tục.</span>
-              </div>
-            )}
-
-            {/* Mã QR + QR Read Result */}
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Mã QR <span className="text-red-500">*</span></label>
-              <div className="relative">
-                <input
-                  type="text"
-                  value={formQrCode}
-                  onChange={(e) => { setFormQrCode(e.target.value); checkQrDuplicate(e.target.value); }}
-                  placeholder="VD: QR-2024-001"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 pr-10"
-                  disabled={lockEnabled}
-                />
-                {qrReadResult?.isDuplicate && (
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-red-500" title="Mã QR đã tồn tại">
-                    <AlertTriangle className="w-5 h-5" />
-                  </span>
-                )}
-                {qrReadResult?.code && !qrReadResult.isDuplicate && (
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-green-500" title="Mã QR hợp lệ">
-                    <CheckCircle className="w-5 h-5" />
-                  </span>
-                )}
-              </div>
-              {qrReadResult?.isDuplicate && (
-                <p className="mt-1 text-xs text-red-600 flex items-center gap-1">
-                  <AlertTriangle className="w-3 h-3" /> Mã QR này đã tồn tại trong hệ thống.
-                </p>
+          <div className="flex flex-col max-h-[90vh] w-full">
+            {/* Fixed header - Lock warning */}
+            <div className="shrink-0 pb-3 border-b border-slate-200">
+              {lockEnabled && (
+                <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700 flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+                  <span>Chế độ khóa đang BẬT — không thể lưu thay đổi. Tắt khóa ở Cài đặt để tiếp tục.</span>
+                </div>
               )}
             </div>
 
-            {/* Loại tủ & Điểm trường */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {/* Scrollable body */}
+            <div className="flex-1 overflow-y-auto p-5 space-y-4" style={{paddingTop: '1rem', paddingBottom: '1rem'}}>
+              {/* Mã QR - Hàng đầu tiên */}
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Loại tủ</label>
-                <select
-                  value={formTypeId}
-                  onChange={(e) => setFormTypeId(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  disabled={lockEnabled}
-                >
-                  <option value="">Chưa phân loại</option>
-                  {types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-                </select>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Mã QR <span className="text-red-500">*</span></label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={formQrCode}
+                    onChange={(e) => { setFormQrCode(e.target.value); checkQrDuplicate(e.target.value); }}
+                    placeholder="VD: QR-2024-001"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 pr-10"
+                    disabled={lockEnabled}
+                  />
+                  {qrReadResult?.isDuplicate && (
+                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-red-500" title="Mã QR đã tồn tại">
+                      <AlertTriangle className="w-5 h-5" />
+                    </span>
+                  )}
+                  {qrReadResult?.code && !qrReadResult.isDuplicate && (
+                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-green-500" title="Mã QR hợp lệ">
+                      <CheckCircle className="w-5 h-5" />
+                    </span>
+                  )}
+                </div>
+                {qrReadResult?.isDuplicate && (
+                  <p className="mt-1 text-xs text-red-600 flex items-center gap-1">
+                    <AlertTriangle className="w-3 h-3" /> Mã QR này đã tồn tại trong hệ thống.
+                  </p>
+                )}
               </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Điểm trường</label>
-                <select
-                  value={formSchoolId}
-                  onChange={(e) => setFormSchoolId(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  disabled={lockEnabled}
-                >
-                  <option value="">Chưa gán trường</option>
-                  {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </select>
+
+              {/* Loại tủ & Điểm trường - 2 cột */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Loại tủ</label>
+                  <select
+                    value={formTypeId}
+                    onChange={(e) => setFormTypeId(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    disabled={lockEnabled}
+                  >
+                    <option value="">Chưa phân loại</option>
+                    {types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Điểm trường</label>
+                  <select
+                    value={formSchoolId}
+                    onChange={(e) => setFormSchoolId(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    disabled={lockEnabled}
+                  >
+                    <option value="">Chưa gán trường</option>
+                    {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </select>
+                </div>
               </div>
+
+              {/* Ngày cấp & Ghi chú - 2 cột */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Ngày cấp</label>
+                  <input
+                    type="date"
+                    value={formDeliveryDate}
+                    onChange={(e) => setFormDeliveryDate(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    disabled={lockEnabled}
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Ghi chú</label>
+                  <input
+                    type="text"
+                    value={formNotes}
+                    onChange={(e) => setFormNotes(e.target.value)}
+                    placeholder="Thông tin bổ sung..."
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    disabled={lockEnabled}
+                  />
+                </div>
+              </div>
+
+              {/* Ảnh QR & Ảnh tủ - 2 cột ngang, cao h-32 */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* Ảnh QR */}
+                <fieldset className="border border-slate-200 rounded-lg p-3 h-32 flex flex-col">
+                  <legend className="text-sm font-medium text-slate-700 px-2 shrink-0">Ảnh mã QR (tự động đọc mã)</legend>
+                  <ImageDropZone
+                    label="Ảnh mã QR"
+                    icon={<QrCode className="w-5 h-5 text-blue-600" />}
+                    preview={formQrImagePreview}
+                    base64={formQrImageBase64}
+                    onFile={handleImageFile}
+                    onClear={() => { setFormQrImageBase64(null); setFormQrImagePreview(''); setQrReadResult(null); }}
+                    pending={qrReading}
+                    error={qrUploadError}
+                    qrResult={qrReadResult}
+                    which="qr"
+                  />
+                </fieldset>
+
+                {/* Ảnh tủ */}
+                <fieldset className="border border-slate-200 rounded-lg p-3 h-32 flex flex-col">
+                  <legend className="text-sm font-medium text-slate-700 px-2 shrink-0">Ảnh tủ lạnh</legend>
+                  <ImageDropZone
+                    label="Ảnh tủ lạnh"
+                    icon={<Image className="w-5 h-5 text-green-600" />}
+                    preview={formFridgeImagePreview}
+                    base64={formFridgeImageBase64}
+                    onFile={handleImageFile}
+                    onClear={() => { setFormFridgeImageBase64(null); setFormFridgeImagePreview(''); }}
+                    pending={fridgeUploadPending}
+                    error={fridgeUploadError}
+                    qrResult={null}
+                    which="fridge"
+                  />
+                </fieldset>
+              </div>
+
+              {/* Hint text for images */}
+              <p className="text-xs text-slate-500 text-center">
+                Hỗ trợ JPG, PNG, WebP. Kéo thả, click chọn file hoặc Ctrl+V dán ảnh. Ảnh mã QR sẽ tự động đọc mã.
+              </p>
             </div>
 
-            {/* Ngày cấp & Ghi chú */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Ngày cấp</label>
-                <input
-                  type="date"
-                  value={formDeliveryDate}
-                  onChange={(e) => setFormDeliveryDate(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  disabled={lockEnabled}
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Ghi chú</label>
-                <input
-                  type="text"
-                  value={formNotes}
-                  onChange={(e) => setFormNotes(e.target.value)}
-                  placeholder="Thông tin bổ sung..."
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  disabled={lockEnabled}
-                />
-              </div>
-            </div>
-
-            {/* Ảnh QR */}
-            <fieldset className="border border-slate-200 rounded-lg p-4">
-              <legend className="text-sm font-medium text-slate-700 px-2">Ảnh mã QR (tự động đọc mã)</legend>
-              <ImageDropZone
-                label="Ảnh mã QR"
-                icon={<QrCode className="w-6 h-6 text-blue-600" />}
-                preview={formQrImagePreview}
-                base64={formQrImageBase64}
-                onFile={handleImageFile}
-                onClear={() => { setFormQrImageBase64(null); setFormQrImagePreview(''); setQrReadResult(null); }}
-                pending={qrReading}
-                error={qrUploadError}
-                qrResult={qrReadResult}
-                which="qr"
-              />
-              <p className="mt-2 text-xs text-slate-500">Hỗ trợ JPG, PNG, WebP. Kéo thả, click chọn file hoặc Ctrl+V dán ảnh. Hệ thống sẽ tự đọc mã QR.</p>
-            </fieldset>
-
-            {/* Ảnh tủ */}
-            <fieldset className="border border-slate-200 rounded-lg p-4">
-              <legend className="text-sm font-medium text-slate-700 px-2">Ảnh tủ lạnh</legend>
-              <ImageDropZone
-                label="Ảnh tủ lạnh"
-                icon={<Image className="w-6 h-6 text-green-600" />}
-                preview={formFridgeImagePreview}
-                base64={formFridgeImageBase64}
-                onFile={handleImageFile}
-                onClear={() => { setFormFridgeImageBase64(null); setFormFridgeImagePreview(''); }}
-                pending={fridgeUploadPending}
-                error={fridgeUploadError}
-                qrResult={null}
-                which="fridge"
-              />
-              <p className="mt-2 text-xs text-slate-500">Hỗ trợ JPG, PNG, WebP. Kéo thả, click chọn file hoặc Ctrl+V dán ảnh.</p>
-            </fieldset>
+            {/* Fixed footer handled by Modal footer prop */}
           </div>
         </Modal>
       )}
