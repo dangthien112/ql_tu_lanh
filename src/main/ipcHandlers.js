@@ -570,8 +570,65 @@ function registerIpcHandlers(db) {
       .all(Number(fridgeId));
   });
 
-  // Luân chuyển tủ (Giai đoạn 4 sẽ hoàn thiện)
-  ipcMain.handle('fridges:transfer', () => ({ ok: false, message: 'Chưa triển khai (sẽ có ở Giai đoạn 4).' }));
+  // Luân chuyển tủ (Giai đoạn 4)
+  ipcMain.handle('fridges:transfer', async (_e, payload) => {
+    const { fridgeId, targetSchoolId, rotationDate, reason } = payload;
+
+    if (!fridgeId || !targetSchoolId || !rotationDate || !reason) {
+      return { ok: false, message: 'Thieu thong tin: fridgeId, targetSchoolId, rotationDate, reason' };
+    }
+
+    try {
+      // 1. Kiem tra tu ton tai
+      const fridge = db.prepare('SELECT * FROM fridges WHERE id = ?').get(fridgeId);
+      if (!fridge) return { ok: false, message: 'Tu lanh khong ton tai.' };
+
+      // 2. Kiem tra truong dich ton tai
+      const school = db.prepare('SELECT * FROM schools WHERE id = ?').get(targetSchoolId);
+      if (!school) return { ok: false, message: 'Truong dich khong ton tai.' };
+
+      // 3. Cap nhat school_id tu
+      const oldSchoolId = fridge.school_id;
+      db.prepare("UPDATE fridges SET school_id = ?, last_rotation_date = ?, updated_at = datetime('now') WHERE id = ?")
+        .run(targetSchoolId, rotationDate, fridgeId);
+
+      // 4. Luu lich su luan chuyen
+      db.prepare('INSERT INTO rotation_history (fridge_id, from_school_id, to_school_id, rotation_date, reason) VALUES (?, ?, ?, ?, ?)')
+        .run(fridgeId, oldSchoolId, targetSchoolId, rotationDate, reason);
+
+      // 5. Di chuyen anh neu co
+      if (fridge.fridge_image_path || fridge.qr_image_path) {
+        const oldSchoolName = oldSchoolId ? db.prepare('SELECT name FROM schools WHERE id = ?').get(oldSchoolId)?.name : '';
+        const newSchoolName = targetSchoolId ? db.prepare('SELECT name FROM schools WHERE id = ?').get(targetSchoolId)?.name : '';
+
+        if (oldSchoolName && newSchoolName) {
+          // Di chuyen anh tu lanh
+          if (fridge.fridge_image_path) {
+            const oldAbs = path.join(getDataRoot(), fridge.fridge_image_path);
+            if (fs.existsSync(oldAbs)) {
+              const newDir = path.join(getUploadsDir(), newSchoolName.replace(/\s+/g, '_'), path.basename(fridge.fridge_image_path));
+              fs.mkdirSync(path.dirname(newDir), { recursive: true });
+              fs.renameSync(oldAbs, newDir);
+            }
+          }
+          // Di chuyen anh QR
+          if (fridge.qr_image_path) {
+            const oldAbs = path.join(getDataRoot(), fridge.qr_image_path);
+            if (fs.existsSync(oldAbs)) {
+              const newDir = path.join(getUploadsDir(), newSchoolName.replace(/\s+/g, '_'), path.basename(fridge.qr_image_path));
+              fs.mkdirSync(path.dirname(newDir), { recursive: true });
+              fs.renameSync(oldAbs, newDir);
+            }
+          }
+        }
+      }
+
+      return { ok: true, message: 'Luuan chuyen thanh cong.' };
+    } catch (error) {
+      console.error('Transfer error:', error);
+      return { ok: false, message: 'Loi he thong: ' + (error?.message || error) };
+    }
+  });
 
   // Đọc mã QR từ ảnh (base64): sharp xoay/đen trắng/tăng tương phản + jsQR
   ipcMain.handle('fridges:readQrFromImage', async (_e, base64) => {
