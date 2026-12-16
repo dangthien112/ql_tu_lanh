@@ -10,11 +10,10 @@ const invoke = (channel, ...args) => ipcRenderer.invoke(channel, ...args);
 
 // Expose API cho renderer
 contextBridge.exposeInMainWorld('api', {
-  // Health check / ping
+  // Ping
   ping: () => invoke('db:ping'),
   countFridges: () => invoke('db:countFridges'),
 
-  // Skeleton cho các giai đoạn sau:
   // Fridges
   fridges: {
     list: (filter = {}) => invoke('fridges:list', filter),
@@ -51,10 +50,11 @@ contextBridge.exposeInMainWorld('api', {
     overview: () => invoke('stats:overview'),
   },
 
-  // Settings (PIN lock, etc.)
+  // Settings (PIN lock, etc.) - FIXED: use getLock instead of getLockEnabled + add setPin
   settings: {
     getLock: () => invoke('settings:getLock'),
     setLockEnabled: (enabled) => invoke('settings:setLockEnabled', enabled),
+    setPin: (pin) => invoke('settings:setPin', pin),
     verifyPin: (pin) => invoke('settings:verifyPin', pin),
     changePin: (oldPin, newPin) => invoke('settings:changePin', oldPin, newPin),
   },
@@ -73,16 +73,11 @@ contextBridge.exposeInMainWorld('api', {
     importFridges: (base64) => invoke('excel:importFridges', base64),
   },
 
-  // Helpers
+  // Helper: trả về app-img:// URL để load ảnh từ thư mục uploads/
   toLocalUrl: (relPath) => {
     if (!relPath) return '';
-    // renderer gọi api.toLocalUrl('uploads/...') → app-img://<encodedPath>
     return `app-img://${encodeURIComponent(relPath)}`;
   },
 
   openExternal: (url) => invoke('shell:openExternal', url),
 });
-
-// Để renderer có thể dùng constant này
-const LOCAL_FILE_PROTOCOL = 'localfile';
-contextBridge.exposeInMainWorld('LOCAL_FILE_PROTOCOL', LOCAL_FILE_PROTOCOL);
