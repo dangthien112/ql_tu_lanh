@@ -63,9 +63,12 @@ app.whenReady().then(() => {
   const uploadsDir = getUploadsDir();
   protocol.handle('app-img', (request) => {
     try {
-      const url = new URL(request.url);
-      const relPath = decodeURIComponent(url.pathname).replace(/^\/+/, '');
-      const absPath = path.join(rootDir, relPath);
+      const prefix = 'app-img://';
+      const idx = request.url.indexOf(prefix);
+      let encoded = idx >= 0 ? request.url.slice(idx + prefix.length) : request.url;
+      encoded = encoded.split(/[?#]/)[0];   // cắt bỏ query/hash nếu có
+      const relPath = decodeURIComponent(encoded).replace(/^\/+/, '');
+      const absPath = path.resolve(rootDir, relPath);
       // Chặn path traversal: chỉ cho phép đọc trong thư mục uploads/
       if (!absPath.startsWith(uploadsDir + path.sep)) {
         return new Response('Forbidden', { status: 403 });

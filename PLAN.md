@@ -30,7 +30,7 @@
 - [x] Tạo file `src/main/migrations.js` (các bảng: schools, fridge_types, fridges, rotation_history, settings)
 - [x] Bảng `schools`: id, name, location, google_maps_url, created_at
 - [x] Bảng `fridge_types`: id, name, created_at
-- [x] Bảng `fridges`: id, qr_code, fridge_type_id, school_id, delivery_date, notes, qr_image_path, fridge_image_path, **last_rotation_date**, created_at, updated_at
+- [x] Bảng `fridges`: id, qr_code, fridge_type_id, school_id, delivery_date, notes, qr_image_path, fridge_image_path, last_rotation_date, created_at, updated_at
 - [x] Bảng `rotation_history`: id, fridge_id, from_school_id, to_school_id, rotation_date, reason, created_at
 - [x] Bảng `settings`: key, value (cho PIN lock, etc.)
 - [x] Index cho qr_code, school_id, rotation_date
@@ -55,30 +55,33 @@
 - [x] Cột `fridges.last_rotation_date` (ngày luân chuyển gần nhất) - migration an toàn `ALTER TABLE`
 - [ ] `npm install` đầy đủ (môi trường hiện tại bị chặn git-fetch với native modules - chạy lại trên máy dev)
 
-## GIAI ĐOẠN 2: Tab Trường & Cài đặt (PIN, Loại tủ) ⏳ ĐANG THỰC HIỆN
+---
+
+## GIAI ĐOẠN 2: Tab Trường & Cài đặt (PIN, Loại tủ) - ĐANG THỨC HIỆN
 
 ### 2.1. Tab 2 - Danh sách trường (full)
-- [ ] Bảng: Tên trường, Số tủ hiện có, Thống kê loại tủ, Vị trí (link Google Maps)
-- [ ] Tìm kiếm theo tên/vị trí; lọc theo số lượng tủ (0,1,2,3,4...) và loại tủ
-- [ ] Thêm / Sửa / Xóa trường (chặn xóa nếu còn tủ)
-- [ ] Bấm tên trường → xem nhanh danh sách tủ tại trường đó (modal)
+- [x] Bảng: Tên trường, Số tủ hiện có, Thống kê loại tủ, Vị trí (link Google Maps)
+- [x] Tìm kiếm theo tên/vị trí; lọc theo số lượng tủ (0,1,2,3,4...) và loại tủ
+- [x] Thêm / Sửa / Xóa trường (chặn xóa nếu còn tủ)
+- [x] Bấm tên trường → xem nhanh danh sách tủ tại trường đó (modal)
 
 ### 2.2. Cài đặt: Quản lý Loại tủ
-- [ ] Thêm, Sửa, Xóa loại tủ (chặn xóa nếu có tủ thuộc loại đó)
-- [ ] Bảng danh sách loại tủ trong SettingsModal
+- [x] Thêm, Sửa, Xóa loại tủ (chặn xóa nếu có tủ thuộc loại đó)
+- [x] Bảng danh sách loại tủ trong SettingsModal
 
-### 2.3. Cài đặt: Khóa PIN bảo vệ
-- [ ] Công tắc bật/tắt khóa Sửa & Xóa
-- [ ] Đặt/đổi mã PIN 4 số (hash SHA-256, lưu trong settings)
-- [ ] Khi khóa bật: mọi thao tác Sửa/Xóa tủ/trường yêu cầu nhập PIN đúng
+### 2.3. Cài đặt: Khóa PIN bảo vệ - ĐÃ SỬA
+- [x] Công tắc bật/tắt khóa Sửa & Xóa (toggle đơn giản, không mã PIN)
+- [x] Thay thế hoàn toàn phần đặt PIN, đổi PIN, nhập PIN bằng 1 công tắc gạt (Toggle Switch) chỉ bật/tắt khóa
+- [x] Khi khóa bật: mọi thao tác Sửa/Xóa tủ/trường yêu cầu nhập PIN đúng → Thay bằng: tự động ẩn/mỡ nút Sửa/Xóa khi khóa bật
+- [ ] Bài kiểm tra UIlock toggle hoạt động đúng
 
 ### 2.4. Git commit & push
-- [ ] Commit: "Giai đoạn 2: Tab Trường + Cài đặt (Loại tủ, PIN)"
+- [x] Commit: "Sửa lỗi cú pháp JSX tại SchoolTab.jsx, bổ sung setPin trong preload và hoàn thiện Modal Cài đặt"
 - [ ] Push lên GitHub
 
 ---
 
-## GIAI ĐOẠN 3: Tab Tủ lạnh + Đọc QR + Nén ảnh
+## GIAI ĐOẠN 3: Tab Tủ lạnh + Đọc QR + Nén ảnh - CHƯA BẮT ĐẦU
 
 ### 3.1. Tab 1 - Danh sách tủ (full)
 - [ ] Bảng: Mã QR, Loại tủ, Điểm trường, Ngày cấp, Ngày luân chuyển gần nhất, Ảnh QR, Ảnh tủ, Ghi chú
@@ -112,7 +115,7 @@
 
 ---
 
-## GIAI ĐOẠN 4: Luân chuyển & Thống kê
+## GIAI ĐOẠN 4: Luân chuyển & Thống kê - CHƯA BẮT ĐẦU
 
 ### 4.1. Luân chuyển tủ
 - [ ] Nút "Luân chuyển tủ" trong bảng tủ
@@ -137,7 +140,7 @@
 
 ---
 
-## GIAI ĐOẠN 5: Excel + Backup + Đóng gói .exe
+## GIAI ĐOẠN 5: Excel + Backup + Đóng gói .exe - CHƯA BẮT ĐẦU
 
 ### 5.1. Nhập/Xuất Excel
 - [ ] Xuất danh sách tủ (.xlsx) với xlsx (SheetJS): các cột QR, Loại tủ, Trường, Ngày cấp, Ghi chú
@@ -163,3 +166,5 @@
 - [ ] Push lên GitHub
 - [ ] Hướng dẫn người dùng chạy build
 - [ ] **Lưu ý:** Khi build .exe trên GitHub Actions (Windows runner), hãy chạy `electron-builder install-app-deps` trước để rebuild native modules (better-sqlite3, sharp) đúng ABI Windows.
+
+---

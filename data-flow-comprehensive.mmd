@@ -1,0 +1,141 @@
+graph TD
+    %% Application Entry
+    A[App.jsx] --> B[Main.jsx]
+    B --> C[Index.js]
+    C --> D[App]
+    
+    %% Preload Script
+    H[preload.js] --> P[Context Bridge]
+    P --> D
+    
+    %% Main Process
+    C --> M[main.js]
+    M --> N[ipcMain]
+    N --> O[Window Management]
+    
+    %% Database Layer
+    F[db.js] --> DB[(data.db)]
+    F --> Q[SQLite Operations]
+    Q --> R[SQL Queries]
+    
+    %% IPC Communication
+    G[ipcHandlers.js] --> IPC[IPC Channel]
+    IPC --> T[Renderer Process]
+    T --> U[React Components]
+    
+    %% UI Components
+    A[App.jsx] --> K[Components]
+    K --> L[App.jsx]
+    L --> V[React Rendering]
+    
+    %% Data Flow
+    F --> W[Data Access Layer]
+    W --> X[Database Operations]
+    X --> Y[Read/Write Data]
+    
+    %% IPC Flow
+    G --> Z[IPC Handlers]
+    Z --> AA[Message Processing]
+    AA --> BB[Response Generation]
+    BB --> CC[Send to Renderer]
+    
+    %% Database Schema
+    F --> DB
+    DB --> S[Tables]
+    S --> T1[schools]
+    S --> T2[fridge_types]
+    S --> T3[fridges]
+    S --> T4[rotation_history]
+    S --> T5[settings]
+    
+    %% IPC Handlers
+    G --> S1[schools]
+    G --> S2[fridges]
+    G --> S3[fridge_types]
+    G --> S4[settings]
+    G --> S5[stats]
+    G --> S6[backup]
+    G --> S7[excel]
+    
+    %% Renderer API
+    U --> AA1[api]
+    AA1 --> AB1[useApi]
+    AB1 --> AC1[api.ping]
+    AB1 --> AC2[api.fridges.list]
+    AB1 --> AC3[api.fridges.get]
+    AB1 --> AC4[api.fridges.create]
+    AB1 --> AC5[api.fridges.update]
+    AB1 --> AC6[api.fridges.delete]
+    AB1 --> AC7[api.fridges.history]
+    AB1 --> AC8[api.fridges.readQrFromImage]
+    AB1 --> AC9[api.fridges.checkQrDuplicate]
+    
+    AB1 --> AD1[api.schools.list]
+    AB1 --> AD2[api.schools.get]
+    AB1 --> AD3[api.schools.create]
+    AB1 --> AD4[api.schools.update]
+    AB1 --> AD5[api.schools.delete]
+    AB1 --> AD6[api.schools.getFridges]
+    
+    AB1 --> AE1[api.types.list]
+    AB1 --> AE2[api.types.create]
+    AB1 --> AE3[api.types.update]
+    AB1 --> AE4[api.types.delete]
+    
+    AB1 --> AF1[api.stats.overview]
+    AB1 --> AG1[api.settings.getLock]
+    AB1 --> AG2[api.settings.setLockEnabled]
+    AB1 --> AG3[api.settings.setPin]
+    AB1 --> AG4[api.settings.verifyPin]
+    AB1 --> AG5[api.settings.changePin]
+    
+    AB1 --> AH1[api.backup]
+    AB1 --> AI1[api.excel]
+    
+    %% Renderer Components
+    L[App.jsx] --> V[React Components]
+    V --> B1[FridgeTab.jsx]
+    V --> B2[SchoolTab.jsx]
+    V --> B3[StatsTab.jsx]
+    
+    B1 --> B11[useApi]
+    B1 --> B12[api.fridges.list]
+    B1 --> B13[api.fridges.get]
+    B1 --> B14[api.fridges.create]
+    B1 --> B15[api.fridges.update]
+    B1 --> B16[api.fridges.delete]
+    B1 --> B17[api.fridges.history]
+    B1 --> B18[api.fridges.readQrFromImage]
+    B1 --> B19[api.fridges.checkQrDuplicate]
+    
+    B1 --> B21[api.schools.list]
+    B1 --> B22[api.schools.get]
+    B1 --> B23[api.types.list]
+    
+    %% Electron Protocol
+    M --> P1[app-img protocol]
+    P1 --> P2[file:// uploads/...]
+    
+    %% Data Flow between layers
+    F --> W1[Data Access Layer]
+    W1 --> X1[SQLite DB]
+    W1 --> Y1[Read Data]
+    W1 --> Y2[Write Data]
+    
+    G --> Z1[IPC Handlers]
+    Z1 --> AA1[Message Processing]
+    AA1 --> BB1[Response Generation]
+    BB1 --> CC1[Send to Renderer]
+    
+    %% Styling
+    classDef main fill:#f9f,stroke:#333,stroke-width:2px;
+    classDef db fill:#ff9,stroke:#333,stroke-width:2px;
+    classDef ipc fill:#cfc,stroke:#333,stroke-width:2px;
+    classDef ui fill:#ff9,stroke:#333,stroke-width:2px;
+    classDef process fill:#bbf,stroke:#333,stroke-width:2px;
+    
+    class A,B,C,D,F,G,K,L,M,N,O,P,Q,R,S,T,U main
+    class F,W,X,Y db
+    class G,Z,AA,BB,CC ipc
+    class K,L,V,U ui
+    class M,N,O,Process process

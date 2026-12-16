@@ -4,6 +4,14 @@
  */
 const { ipcMain } = require('electron');
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const sharp = require('sharp');
+const jsQRModule = require('jsqr');
+const { getDataRoot, getUploadsDir } = require('./db');
+
+// jsQR có thể export dạng module hoặc function (tùy UMD build)
+const jsQR = typeof jsQRModule === 'function' ? jsQRModule : jsQRModule.default;
 
 function hashPin(pin) {
   return crypto.createHash('sha256').update(String(pin)).digest('hex');
@@ -18,7 +26,154 @@ function setSetting(db, key, value) {
   db.prepare('INSERT OR REPLACE INTO settings(key, value) VALUES(?, ?)').run(key, String(value));
 }
 
+/** Bỏ dấu tiếng Việt + chuẩn hóa làm tên thư mục an toàn: "TH A Lưới 1" -> "th_a_luoi_1" */
+function slugify(name) {
+  return String(name || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/\s+/g, '_')
+    .replace(/[^a-z0-9_]/g, '')
+    .replace(/_+/g, '_')
+    .replace(/^_|_$/g, '');
+}
+
+/** Đường dẫn thư mục ảnh của một tủ: uploads/<trường_bỏ_dấu>/<mã_QR>/ */
+function fridgeImageDir(db, schoolId, qrCode) {
+  let schoolName = '';
+  if (schoolId) {
+    const row = db.prepare('SELECT name FROM schools WHERE id = ?').get(Number(schoolId));
+    if (row) schoolName = row.name;
+  }
+  const schoolSeg = slugify(schoolName) || 'chua_gan_truong';
+  const qrSeg = slugify(qrCode) || 'ma_qr';
+  return path.join(getUploadsDir(), schoolSeg, qrSeg);
+}
+
+/** Nén ảnh (max width 1000px, JPEG 80%) từ base64 vào thư mục, trả đường dẫn tương đối */
+async function saveCompressedImage(dir, base64, fileName) {
+  await fs.promises.mkdir(dir, { recursive: true });
+  const raw = String(base64 || '').replace(/^data:.*?;base64,/, '');
+  const buf = Buffer.from(raw, 'base64');
+  if (!buf.length) throw new Error('dữ liệu ảnh rỗng');
+  const out = path.join(dir, fileName);
+  await sharp(buf)
+    .rotate() // căn thẳng theo EXIF
+    .resize(1000, null, { fit: 'inside', withoutEnlargement: true })
+    .jpeg({ quality: 80 })
+    .toFile(out);
+  return path.relative(getDataRoot(), out).split(path.sep).join('/');
+}
+
+/** Xóa file ảnh + thư mục rỗng (nếu còn trống) */
+function removeImageFiles(relPaths) {
+  const dirs = new Set();
+  for (const rel of relPaths || []) {
+    if (!rel) continue;
+    const abs = path.join(getDataRoot(), rel);
+    try {
+      if (fs.existsSync(abs)) fs.unlinkSync(abs);
+      dirs.add(path.dirname(abs));
+    } catch { /* bỏ qua */ }
+  }
+  // Dọn thư mục rỗng (từ trong ra ngoài, chỉ trong uploads/)
+  for (const dir of Array.from(dirs).sort((a, b) => b.length - a.length)) {
+    try {
+      if (!dir.startsWith(getUploadsDir())) continue;
+      if (fs.existsSync(dir) && fs.readdirSync(dir).length === 0) fs.rmdirSync(dir);
+    } catch { /* bỏ qua */ }
+  }
+}
+
+/**
+ * Xử lý ảnh của tủ sau khi tạo/cập nhật:
+ * - Ảnh mới (base64): nén & lưu vào thư mục uploads/<trường>/<QR>/
+ * - Ảnh cũ: nếu trường hoặc mã QR đổi → di chuyển file vào thư mục mới
+ * Trả về { qrPath, frPath } (đường dẫn tương đối hoặc '').
+ */
+async function handleFridgeImages(db, id, data, newQr, newSchoolId) {
+  const current = db.prepare('SELECT * FROM fridges WHERE id = ?').get(id);
+  const dir = fridgeImageDir(db, newSchoolId, newQr);
+  const dirRel = path.relative(getDataRoot(), dir).split(path.sep).join('/');
+  const qrCur = current?.qr_image_path || '';
+  const frCur = current?.fridge_image_path || '';
+
+  const ensureMoved = (oldRel, targetName) => {
+    if (!oldRel) return '';
+    const oldAbs = path.join(getDataRoot(), oldRel);
+    if (!fs.existsSync(oldAbs)) return '';
+    fs.mkdirSync(dir, { recursive: true });
+    const newAbs = path.join(dir, targetName);
+    const newRel = path.relative(getDataRoot(), newAbs).split(path.sep).join('/');
+    if (oldRel === newRel) return oldRel;
+    if (fs.existsSync(newAbs)) {
+      try { fs.unlinkSync(newAbs); } catch { /* bỏ qua */ }
+    }
+    fs.renameSync(oldAbs, newAbs);
+    removeImageFiles([]); // không ảnh hưởng
+    // Dọn thư mục cũ rỗng
+    const oldDir = path.dirname(oldAbs);
+    try {
+      if (oldDir.startsWith(getUploadsDir()) && fs.existsSync(oldDir) && fs.readdirSync(oldDir).length === 0) {
+        fs.rmdirSync(oldDir);
+        const parent = path.dirname(oldDir);
+        if (fs.existsSync(parent) && parent.startsWith(getUploadsDir()) && fs.readdirSync(parent).length === 0) fs.rmdirSync(parent);
+      }
+    } catch { /* bỏ qua */ }
+    return newRel;
+  };
+
+  let qrPath = qrCur;
+  let frPath = frCur;
+
+  if (data.qr_image_base64) {
+    qrPath = await saveCompressedImage(dir, data.qr_image_base64, 'qr.jpg');
+    if (qrCur && path.dirname(qrCur) !== dirRel) removeImageFiles([qrCur]);
+  } else if (qrCur) {
+    qrPath = ensureMoved(qrCur, 'qr.jpg');
+  }
+
+  if (data.fridge_image_base64) {
+    frPath = await saveCompressedImage(dir, data.fridge_image_base64, 'fridge.jpg');
+    if (frCur && path.dirname(frCur) !== dirRel) removeImageFiles([frCur]);
+  } else if (frCur) {
+    frPath = ensureMoved(frCur, 'fridge.jpg');
+  }
+
+  return { qrPath, frPath };
+}
+
+/** Đọc mã QR từ ảnh base64: thử 4 góc xoay + tăng tương phản + grayscale */
+async function decodeQrFromBase64(base64) {
+  const raw = String(base64 || '').replace(/^data:.*?;base64,/, '');
+  const buf = Buffer.from(raw, 'base64');
+  if (!buf.length) return { ok: false, message: 'Không đọc được dữ liệu ảnh.' };
+  for (const angle of [0, 90, 180, 270]) {
+    try {
+      const { data, info } = await sharp(buf)
+        .rotate(angle)
+        .greyscale()
+        .normalize()
+        .resize(1200, null, { fit: 'inside', withoutEnlargement: true })
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+      const code = jsQR(Uint8ClampedArray.from(data), info.width, info.height, {
+        inversionAttempts: 'attemptBoth',
+      });
+      if (code && code.data) return { ok: true, code: code.data };
+    } catch {
+      /* thử góc tiếp theo */
+    }
+  }
+  return { ok: true, code: null };
+}
+
 function registerIpcHandlers(db) {
+  // ============ KHỎI SỰ DB ============
+  ipcMain.handle('db:ping', () => 'pong');
+  ipcMain.handle('db:countFridges', () => db.prepare('SELECT COUNT(*) c FROM fridges').get().c);
+
   // ============ TRƯỜNG (schools) ============
   ipcMain.handle('schools:list', (_e, filter = {}) => {
     const { search = '', typeFilter = '', countFilter = '' } = filter;
@@ -30,14 +185,14 @@ function registerIpcHandlers(db) {
       params.push(`%${search}%`, `%${search}%`);
     }
 
-    // Lọc theo số lượng tủ: "0", "1", "2", "3", "4" (4 nghĩa là 5+ theo UI)
+    // Lọc theo số lượng tủ: 0-4 = đúng số, 5 = "5 tủ trở lên"
     if (countFilter && countFilter !== 'all') {
       const n = Number(countFilter);
       if (Number.isNaN(n)) {
-        where.push('1=1');
+        // bỏ qua giá trị không hợp lệ
       } else if (n === 0) {
         where.push('(SELECT COUNT(*) FROM fridges f WHERE f.school_id = s.id) = 0');
-      } else if (n === 4) {
+      } else if (n >= 5) {
         where.push('(SELECT COUNT(*) FROM fridges f WHERE f.school_id = s.id) >= 5');
       } else {
         where.push('(SELECT COUNT(*) FROM fridges f WHERE f.school_id = s.id) = ?');
@@ -176,42 +331,15 @@ function registerIpcHandlers(db) {
     return { ok: true, message: 'Đã xóa loại tủ.' };
   });
 
-  // ============ CÀI ĐẶT & PIN (settings) ============
+  // ============ CÀI ĐẶT & Khóa (settings) ============
+  // Khóa đơn giản: chỉ bật/tắt, không cần mã PIN. Khi khóa bật → nút Sửa/Xóa sẽ bị vô hiệu hóa.
   ipcMain.handle('settings:getLock', () => {
-    return { enabled: getSetting(db, 'lock_enabled') === '1', hasPin: getSetting(db, 'pin_hash') !== '' };
+    return { enabled: getSetting(db, 'lock_enabled') === '1', hasPin: false };
   });
 
   ipcMain.handle('settings:setLockEnabled', (_e, enabled) => {
     setSetting(db, 'lock_enabled', enabled ? '1' : '0');
     return { ok: true };
-  });
-
-  ipcMain.handle('settings:setPin', (_e, pin) => {
-    pin = String(pin || '');
-    if (!/^\d{4}$/.test(pin)) {
-      return { ok: false, message: 'PIN phải gồm đúng 4 chữ số.' };
-    }
-    setSetting(db, 'pin_hash', hashPin(pin));
-    return { ok: true, message: 'Đã lưu mã PIN mới.' };
-  });
-
-  ipcMain.handle('settings:changePin', (_e, oldPin, newPin) => {
-    newPin = String(newPin || '');
-    if (!/^\d{4}$/.test(newPin)) {
-      return { ok: false, message: 'PIN mới phải gồm đúng 4 chữ số.' };
-    }
-    const stored = getSetting(db, 'pin_hash');
-    if (stored && hashPin(String(oldPin || '')) !== stored) {
-      return { ok: false, message: 'PIN hiện tại không đúng.' };
-    }
-    setSetting(db, 'pin_hash', hashPin(newPin));
-    return { ok: true, message: 'Đã đổi mã PIN.' };
-  });
-
-  ipcMain.handle('settings:verifyPin', (_e, pin) => {
-    const stored = getSetting(db, 'pin_hash');
-    if (!stored) return false; // chưa đặt PIN thì coi như luôn đúng
-    return hashPin(String(pin || '')) === stored;
   });
 
   // ============ THỐNG KÊ (stats) ============
@@ -266,7 +394,9 @@ function registerIpcHandlers(db) {
     };
   });
 
-  // ============ TỦ LẠNH (fridges) - Giai đoạn 3 sẽ thay các stub ============
+  // ============ TỦ LẠNH (fridges) - Giai đoạn 3 ============
+
+  // Kiểm tra trùng mã QR (cảnh báo trên giao diện)
   ipcMain.handle('fridges:checkQrDuplicate', (_e, qr, excludeId = 0) => {
     const row = db
       .prepare('SELECT id FROM fridges WHERE qr_code = ? COLLATE NOCASE AND id != ?')
@@ -274,9 +404,188 @@ function registerIpcHandlers(db) {
     return !!row;
   });
 
-  ['fridges:list', 'fridges:get', 'fridges:create', 'fridges:update', 'fridges:delete',
-   'fridges:history', 'fridges:transfer', 'fridges:uploadImage', 'fridges:readQrFromImage'].forEach((ch) => {
-    ipcMain.handle(ch, () => ({ ok: false, message: 'Chưa triển khai (sẽ có ở Giai đoạn 3).' }));
+  // Danh sách tủ: tìm kiếm + lọc kết hợp + phân trang 30 tủ/trang
+  ipcMain.handle('fridges:list', (_e, filter = {}) => {
+    const { search = '', schoolId = '', typeId = '', rotation = 'all', page = 1, pageSize = 30 } = filter;
+    const where = [];
+    const params = [];
+
+    // Tìm theo Mã QR hoặc Ghi chú
+    if (search) {
+      where.push('(f.qr_code LIKE ? OR f.notes LIKE ?)');
+      params.push(`%${search}%`, `%${search}%`);
+    }
+    // Lọc theo Điểm trường
+    if (schoolId && schoolId !== 'all') {
+      where.push('f.school_id = ?');
+      params.push(Number(schoolId));
+    }
+    // Lọc theo Loại tủ
+    if (typeId && typeId !== 'all') {
+      where.push('f.fridge_type_id = ?');
+      params.push(Number(typeId));
+    }
+    // Lọc theo Trạng thái luân chuyển
+    if (rotation === 'rotated') {
+      where.push("f.last_rotation_date IS NOT NULL AND f.last_rotation_date != ''");
+    } else if (rotation === 'not-rotated') {
+      where.push("f.last_rotation_date IS NULL OR f.last_rotation_date = ''");
+    }
+
+    const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const total = db.prepare(`SELECT COUNT(*) c FROM fridges f ${whereSql}`).get(...params).c;
+
+    const ps = Math.max(1, Number(pageSize) || 30);
+    const pg = Math.max(1, Number(page) || 1);
+
+    const items = db
+      .prepare(
+        `SELECT f.id, f.qr_code, f.delivery_date, f.notes, f.last_rotation_date,
+                f.qr_image_path, f.fridge_image_path,
+                t.name AS type_name, s.name AS school_name
+         FROM fridges f
+         LEFT JOIN fridge_types t ON t.id = f.fridge_type_id
+         LEFT JOIN schools s ON s.id = f.school_id
+         ${whereSql}
+         ORDER BY f.qr_code COLLATE NOCASE ASC
+         LIMIT ? OFFSET ?`
+      )
+      .all(...params, ps, (pg - 1) * ps);
+
+    return { items, total, page: pg, pageSize: ps, pages: Math.max(1, Math.ceil(total / ps)) };
+  });
+
+  ipcMain.handle('fridges:get', (_e, id) => {
+    return (
+      db
+        .prepare(
+          `SELECT f.*, t.name AS type_name, s.name AS school_name
+           FROM fridges f
+           LEFT JOIN fridge_types t ON t.id = f.fridge_type_id
+           LEFT JOIN schools s ON s.id = f.school_id
+           WHERE f.id = ?`
+        )
+        .get(Number(id)) || null
+    );
+  });
+
+  // Tạo tủ: lưu thông tin + nén & lưu ảnh vào uploads/<trường>/<QR>/
+  ipcMain.handle('fridges:create', async (_e, data = {}) => {
+    const qr = String(data.qr_code || '').trim();
+    if (!qr) return { ok: false, message: 'Mã QR không được để trống.' };
+
+    const dup = db.prepare('SELECT id FROM fridges WHERE qr_code = ? COLLATE NOCASE').get(qr);
+    if (dup) return { ok: false, message: `Mã QR "${qr}" đã tồn tại trong hệ thống.` };
+
+    const schoolId = data.school_id ? Number(data.school_id) : null;
+    const typeId = data.fridge_type_id ? Number(data.fridge_type_id) : null;
+    if (schoolId && !db.prepare('SELECT id FROM schools WHERE id = ?').get(schoolId)) {
+      return { ok: false, message: 'Điểm trường đã chọn không tồn tại.' };
+    }
+    if (typeId && !db.prepare('SELECT id FROM fridge_types WHERE id = ?').get(typeId)) {
+      return { ok: false, message: 'Loại tủ đã chọn không tồn tại.' };
+    }
+
+    const info = db
+      .prepare(
+        `INSERT INTO fridges (qr_code, fridge_type_id, school_id, delivery_date, notes)
+         VALUES (?, ?, ?, ?, ?)`
+      )
+      .run(qr, typeId, schoolId, data.delivery_date || null, String(data.notes || '').trim());
+    const id = Number(info.lastInsertRowid);
+
+    try {
+      const images = await handleFridgeImages(db, id, data, qr, schoolId);
+      db.prepare('UPDATE fridges SET qr_image_path = ?, fridge_image_path = ? WHERE id = ?')
+        .run(images.qrPath, images.frPath, id);
+    } catch (e) {
+      // Lỗi ảnh (định dạng hỏng...) → hủy cả bản ghi mới để dữ liệu sạch
+      db.prepare('DELETE FROM fridges WHERE id = ?').run(id);
+      return { ok: false, message: 'Không đọc được ảnh, vui lòng thử file khác.' };
+    }
+
+    return { ok: true, id };
+  });
+
+  // Sửa tủ: cập nhật thông tin + ảnh (di chuyển file ảnh nếu đổi trường/mã QR)
+  ipcMain.handle('fridges:update', async (_e, id, data = {}) => {
+    id = Number(id);
+    const current = db.prepare('SELECT * FROM fridges WHERE id = ?').get(id);
+    if (!current) return { ok: false, message: 'Không tìm thấy tủ lạnh cần cập nhật.' };
+
+    const qr = String(data.qr_code ?? current.qr_code).trim();
+    const dup = db.prepare('SELECT id FROM fridges WHERE qr_code = ? COLLATE NOCASE AND id != ?').get(qr, id);
+    if (dup) return { ok: false, message: `Mã QR "${qr}" đã tồn tại trong hệ thống.` };
+
+    const schoolId = data.school_id ? Number(data.school_id) : null;
+    const typeId = data.fridge_type_id ? Number(data.fridge_type_id) : null;
+
+    // Xử lý ảnh trước (nếu lỗi ảnh → không đổi dữ liệu trong DB)
+    let images;
+    try {
+      images = await handleFridgeImages(db, id, data, qr, schoolId);
+    } catch {
+      return { ok: false, message: 'Không đọc được ảnh, vui lòng thử file khác.' };
+    }
+
+    db.prepare(
+      `UPDATE fridges SET qr_code = ?, fridge_type_id = ?, school_id = ?, delivery_date = ?, notes = ?,
+              qr_image_path = ?, fridge_image_path = ?, updated_at = datetime('now')
+       WHERE id = ?`
+    ).run(
+      qr,
+      typeId,
+      schoolId,
+      data.delivery_date ?? current.delivery_date,
+      String(data.notes ?? current.notes ?? '').trim(),
+      images.qrPath,
+      images.frPath,
+      id
+    );
+    return { ok: true };
+  });
+
+  // Xóa tủ: xóa bản ghi + file ảnh + lịch sử luân chuyển
+  ipcMain.handle('fridges:delete', (_e, id) => {
+    const f = db.prepare('SELECT * FROM fridges WHERE id = ?').get(Number(id));
+    if (!f) return { ok: false, message: 'Không tìm thấy tủ lạnh.' };
+    db.prepare('DELETE FROM fridges WHERE id = ?').run(Number(id));
+    db.prepare('DELETE FROM rotation_history WHERE fridge_id = ?').run(Number(id));
+    removeImageFiles([f.qr_image_path, f.fridge_image_path]);
+    return { ok: true, message: 'Đã xóa tủ lạnh.' };
+  });
+
+  // Lịch sử luân chuyển của một tủ (sắp xếp mới → cũ)
+  ipcMain.handle('fridges:history', (_e, fridgeId) => {
+    return db
+      .prepare(
+        `SELECT h.id, h.rotation_date, h.reason,
+                sf.name AS from_school_name, st.name AS to_school_name
+         FROM rotation_history h
+         LEFT JOIN schools sf ON sf.id = h.from_school_id
+         LEFT JOIN schools st ON st.id = h.to_school_id
+         WHERE h.fridge_id = ?
+         ORDER BY h.rotation_date DESC, h.id DESC`
+      )
+      .all(Number(fridgeId));
+  });
+
+  // Luân chuyển tủ (Giai đoạn 4 sẽ hoàn thiện)
+  ipcMain.handle('fridges:transfer', () => ({ ok: false, message: 'Chưa triển khai (sẽ có ở Giai đoạn 4).' }));
+
+  // Đọc mã QR từ ảnh (base64): sharp xoay/đen trắng/tăng tương phản + jsQR
+  ipcMain.handle('fridges:readQrFromImage', async (_e, base64) => {
+    try {
+      const r = await decodeQrFromBase64(base64);
+      if (!r.ok) return r;
+      if (r.code) {
+        const dup = db.prepare('SELECT COUNT(*) c FROM fridges WHERE qr_code = ? COLLATE NOCASE').get(r.code);
+        return { ok: true, code: r.code, isDuplicate: dup.c > 0 };
+      }
+      return { ok: true, code: null };
+    } catch (e) {
+      return { ok: false, message: 'Không đọc được ảnh, vui lòng thử file khác.' };
+    }
   });
 
   // ============ BACKUP / EXCEL - Giai đoạn 5 ============

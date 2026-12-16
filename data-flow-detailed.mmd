@@ -1,0 +1,53 @@
+graph TD
+    %% Application Entry
+    A[App.jsx] --> B[Main.jsx]
+    B --> C[Index.js]
+    C --> D[App]
+    
+    %% Main Process
+    C --> M[main.js]
+    M --> N[ipcMain]
+    N --> O[Window Management]
+    
+    %% Preload Script
+    H[preload.js] --> P[Context Bridge]
+    P --> D
+    
+    %% Database Layer
+    F[db.js] --> DB[(data.db)]
+    F --> Q[SQLite Operations]
+    Q --> R[SQL Queries]
+    
+    %% IPC Communication
+    G[ipcHandlers.js] --> IPC[IPC Channel]
+    IPC --> T[Renderer Process]
+    T --> U[React Components]
+    
+    %% UI Components
+    A[App.jsx] --> K[Components]
+    K --> L[App.jsx]
+    L --> V[React Rendering]
+    
+    %% Data Flow
+    F --> W[Data Access Layer]
+    W --> X[Database Operations]
+    X --> Y[Read/Write Data]
+    
+    %% IPC Flow
+    G --> Z[IPC Handlers]
+    Z --> AA[Message Processing]
+    AA --> BB[Response Generation]
+    BB --> CC[Send to Renderer]
+    
+    %% Styling
+    classDef main fill:#f9f,stroke:#333,stroke-width:2px;
+    classDef db fill:#ff9,stroke:#333,stroke-width:2px;
+    classDef ipc fill:#cfc,stroke:#333,stroke-width:2px;
+    classDef ui fill:#ff9,stroke:#333,stroke-width:2px;
+    classDef process fill:#bbf,stroke:#333,stroke-width:2px;
+    
+    class A,B,C,D,F,G,K,L,M,N,O,P,Q,W,X,Y,Z,AA,BB,BB main
+    class F,W,R,DB db
+    class G,Z,IPC ipc
+    class K,L,V,U,AA,BB,CC ui
+    class M,N,O,Process process
