@@ -882,24 +882,13 @@ function registerIpcHandlers(db) {
       // Thêm data.db
       const dbPath = getDataRoot();
       if (fs.existsSync(dbPath)) {
-        zip.addFile('data.db', fs.readFileSync(dbPath));
+        zip.addLocalFile(dbPath);
       }
       
       // Thêm toàn bộ uploads/
       const uploadsPath = getUploadsDir();
       if (fs.existsSync(uploadsPath)) {
-        const addAllFiles = (dir, zipPath) => {
-          fs.readdirSync(dir, { withFileTypes: true }).forEach(item => {
-            const fullPath = path.join(dir, item.name);
-            const zipEntryPath = path.join(zipPath, item.name);
-            if (item.isDirectory()) {
-              addAllFiles(fullPath, zipEntryPath);
-            } else {
-              zip.addFile(zipEntryPath, fs.readFileSync(fullPath));
-            }
-          });
-        };
-        addAllFiles(uploadsPath, 'uploads');
+        zip.addLocalFolder(uploadsPath, 'uploads');
       }
       
       const zipBuffer = zip.toBuffer();
