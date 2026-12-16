@@ -564,7 +564,7 @@ function registerIpcHandlers(db) {
 
     const items = db
       .prepare(
-        `SELECT f.id, f.qr_code, f.delivery_date, f.notes, f.last_rotation_date,
+        `SELECT f.id, f.qr_code, f.fridge_type_id, f.school_id, f.delivery_date, f.notes, f.last_rotation_date,
                 f.qr_image_path, f.fridge_image_path,
                 t.name AS type_name, s.name AS school_name
          FROM fridges f

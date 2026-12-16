@@ -297,9 +297,9 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
       setFormDeliveryDate(fridge.delivery_date || '');
       setFormNotes(fridge.notes || '');
       setFormQrImageBase64(null);
-      setFormQrImagePreview(fridge.qr_image_path ? `app-img://${encodeURIComponent(fridge.qr_image_path)}` : '');
+       setFormQrImagePreview(fridge.qr_image_path ? window.api.toLocalUrl(fridge.qr_image_path) : '');
       setFormFridgeImageBase64(null);
-      setFormFridgeImagePreview(fridge.fridge_image_path ? `app-img://${encodeURIComponent(fridge.fridge_image_path)}` : '');
+       setFormFridgeImagePreview(fridge.fridge_image_path ? window.api.toLocalUrl(fridge.fridge_image_path) : '');
     } else {
       setFormSchoolId('');
       setFormQrCode('');
