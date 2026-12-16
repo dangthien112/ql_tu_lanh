@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
 import { X, Lock, Pencil, Trash2, Plus, ChevronRight } from 'lucide-react';
-import Modal from './Modal';
 
 // Unlock icon tùy chỉnh (vì lucide-react không có Unlock)
 const Unlock = (props) => (
@@ -10,7 +9,7 @@ const Unlock = (props) => (
   </svg>
 );
 
-export default function SettingsModal({ open, onClose, lockEnabled, onToggleLock }) {
+export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
   const [tab, setTab] = useState('types');
   const apiRef = useRef(null);
 
@@ -32,12 +31,10 @@ export default function SettingsModal({ open, onClose, lockEnabled, onToggleLock
     setLock(lockData || { enabled: false });
   };
 
-  // Tải dữ liệu ngay khi modal mở
+  // Tải dữ liệu mỗi khi modal được mount (khi bấm Cài đặt)
   useEffect(() => {
-    if (open) {
-      loadAll();
-    }
-  }, [open]);
+    loadAll();
+  }, []);
 
   const flash = (text, type = 'ok') => {
     setMsg({ text, type });
@@ -108,9 +105,6 @@ export default function SettingsModal({ open, onClose, lockEnabled, onToggleLock
     { id: 'excel', label: 'Excel', icon: <ChevronRight className="w-4 h-4" /> },
     { id: 'backup', label: 'Sao lưu', icon: <ChevronRight className="w-4 h-4" /> },
   ];
-
-  // Không render gì nếu modal đóng
-  if (!open) return null;
 
   return (
     <div
