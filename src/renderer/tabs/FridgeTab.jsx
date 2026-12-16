@@ -203,6 +203,39 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
     }
   };
 
+  // --- Handle image file input ---
+  const handleImageFile = async (file, which) => {
+    if (!file) return;
+    
+    try {
+      const base64 = await fileToBase64(file);
+      
+      if (which === 'qr') {
+        // For QR code image, read the QR code
+        setQrReading(true);
+        try {
+          const result = await apiRef.current.fridges.readQrFromImage(base64);
+          if (result?.ok && result.code) {
+            setFormQrCode(result.code);
+            setQrReadResult({ code: result.code, isDuplicate: false });
+          }
+        } catch (e) {
+          console.error('Error reading QR from image:', e);
+          setQrReadResult({ code: '', isDuplicate: false });
+        } finally {
+          setQrReading(false);
+        }
+      } else if (which === 'fridge') {
+        // For fridge image, just set the base64 state
+        setFormFridgeImageBase64(base64);
+        setFormFridgeImagePreview(base64);
+      }
+    } catch (error) {
+      console.error('Error handling image file:', error);
+      alert('Không thể xử lý ảnh. Vui lòng thử lại.');
+    }
+  };
+
   // --- Check QR duplicate on input change ---
   const checkQrDuplicate = useCallback(async (qr) => {
     if (!apiRef.current || !qr.trim()) {
