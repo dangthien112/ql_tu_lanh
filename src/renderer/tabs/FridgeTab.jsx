@@ -236,12 +236,16 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
         try {
           const result = await apiRef.current.fridges.readQrFromImage(base64);
           if (result?.ok && result.code) {
+            // Thành công đọc QR
             setFormQrCode(result.code);
-            setQrReadResult({ code: result.code, isDuplicate: false });
+            setQrReadResult({ code: result.code, isDuplicate: result.isDuplicate });
+          } else if (result?.ok) {
+            // Không đọc được mã
+            setQrReadResult({ code: null, isDuplicate: false, notFound: true });
           }
         } catch (e) {
           console.error('Error reading QR from image:', e);
-          setQrReadResult({ code: '', isDuplicate: false });
+          setQrReadResult({ code: null, isDuplicate: false, notFound: true });
         } finally {
           setQrReading(false);
         }
@@ -818,6 +822,16 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
                 {qrReadResult?.isDuplicate && (
                   <p className="mt-1 text-xs text-red-600 flex items-center gap-1">
                     <AlertTriangle className="w-3 h-3" /> Mã QR này đã tồn tại trong hệ thống.
+                  </p>
+                )}
+                {qrReadResult?.code && !qrReadResult.isDuplicate && !qrReadResult.notFound && (
+                  <p className="mt-1 text-xs text-green-600 flex items-center gap-1">
+                    <CheckCircle className="w-3 h-3" /> Đã đọc được mã QR: {qrReadResult.code}
+                  </p>
+                )}
+                {qrReadResult?.notFound && (
+                  <p className="mt-1 text-xs text-blue-600 flex items-center gap-1">
+                    ⚠️ Không tìm thấy mã QR trong ảnh. Vui lòng nhập tay hoặc chọn ảnh rõ hơn.
                   </p>
                 )}
               </div>

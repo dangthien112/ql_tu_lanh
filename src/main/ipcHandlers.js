@@ -7,11 +7,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const sharp = require('sharp');
-const jsQRModule = require('jsqr');
 const { getDataRoot, getUploadsDir } = require('./db');
-
-// jsQR có thể export dạng module hoặc function (tùy UMD build)
-const jsQR = typeof jsQRModule === 'function' ? jsQRModule : jsQRModule.default;
 
 function hashPin(pin) {
   return crypto.createHash('sha256').update(String(pin)).digest('hex');
@@ -144,29 +140,78 @@ async function handleFridgeImages(db, id, data, newQr, newSchoolId) {
   return { qrPath, frPath };
 }
 
-/** Đọc mã QR từ ảnh base64: thử 4 góc xoay + tăng tương phản + grayscale */
+/** Đọc mã QR từ ảnh base64: dùng zxing-wasm với tryHarder, tryRotate, tryInvert */
 async function decodeQrFromBase64(base64) {
   const raw = String(base64 || '').replace(/^data:.*?;base64,/, '');
   const buf = Buffer.from(raw, 'base64');
   if (!buf.length) return { ok: false, message: 'Không đọc được dữ liệu ảnh.' };
-  for (const angle of [0, 90, 180, 270]) {
-    try {
-      const { data, info } = await sharp(buf)
-        .rotate(angle)
-        .greyscale()
-        .normalize()
-        .resize(1200, null, { fit: 'inside', withoutEnlargement: true })
-        .raw()
-        .toBuffer({ resolveWithObject: true });
-      const code = jsQR(Uint8ClampedArray.from(data), info.width, info.height, {
-        inversionAttempts: 'attemptBoth',
-      });
-      if (code && code.data) return { ok: true, code: code.data };
-    } catch {
-      /* thử góc tiếp theo */
-    }
+
+  try {
+    const { readBarcodesFromImageData } = await import('zxing-wasm/reader');
+    
+    // Lần đầu: đọc trực tiếp từ toàn bộ ảnh
+    const result = await tryDecodeWithZxing(buf, readBarcodesFromImageData);
+    if (result) return { ok: true, code: result };
+    
+    // Lần hai: cắt vùng trung tâm 60% nếu QR nằm ở góc
+    const centerResult = await tryDecodeCenterRegion(buf, readBarcodesFromImageData);
+    if (centerResult) return { ok: true, code: centerResult };
+    
+    return { ok: true, code: null };
+  } catch (e) {
+    console.error('QR decode error:', e);
+    return { ok: false, message: 'Lỗi khi đọc mã QR: ' + (e.message || e) };
   }
-  return { ok: true, code: null };
+}
+
+/** Thử giải mã QR từ toàn bộ ảnh với zxing-wasm */
+async function tryDecodeWithZxing(buffer, readBarcodesFromImageData) {
+  try {
+    const { data, info } = await sharp(buffer)
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    
+    const results = await readBarcodesFromImageData(
+      { data: new Uint8ClampedArray(data), width: info.width, height: info.height },
+      { tryHarder: true, tryRotate: true, tryInvert: true, formats: ['QRCode'] }
+    );
+    
+    if (results && results.length > 0) {
+      return results[0].text;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/** Thử giải mã QR từ vùng trung tâm 60% ảnh (cho tem QR chụp xa) */
+async function tryDecodeCenterRegion(buffer, readBarcodesFromImageData) {
+  try {
+    const { data, info } = await sharp(buffer)
+      .ensureAlpha()
+      .extract({
+        left: Math.floor(info.width * 0.2),
+        top: Math.floor(info.height * 0.2),
+        width: Math.floor(info.width * 0.6),
+        height: Math.floor(info.height * 0.6),
+      })
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    
+    const results = await readBarcodesFromImageData(
+      { data: new Uint8ClampedArray(data), width: info.width, height: info.height },
+      { tryHarder: true, tryRotate: true, tryInvert: true, formats: ['QRCode'] }
+    );
+    
+    if (results && results.length > 0) {
+      return results[0].text;
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 function registerIpcHandlers(db) {
