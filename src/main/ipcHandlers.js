@@ -724,15 +724,20 @@ function registerIpcHandlers(db) {
 
   // Đọc mã QR từ ảnh (base64): sharp xoay/đen trắng/tăng tương phản + jsQR
   ipcMain.handle('fridges:readQrFromImage', async (_e, base64) => {
+    console.log('[MAIN] fridges:readQrFromImage called, base64 length:', base64?.length || 0);
     try {
       const r = await decodeQrFromBase64(base64);
-      if (!r.ok) return r;
+      if (!r.ok) {
+        console.error('LOI_DOC_QR: main handler error:', r.message);
+        return r;
+      }
       if (r.code) {
         const dup = db.prepare('SELECT COUNT(*) c FROM fridges WHERE qr_code = ? COLLATE NOCASE').get(r.code);
         return { ok: true, code: r.code, isDuplicate: dup.c > 0 };
       }
       return { ok: true, code: null };
     } catch (e) {
+      console.error('LOI_DOC_QR:', e);
       return { ok: false, message: 'Không đọc được ảnh, vui lòng thử file khác.' };
     }
   });

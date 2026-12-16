@@ -201,17 +201,23 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
   // --- Read QR from image ---
   const readQrFromImage = async (base64) => {
     if (!apiRef.current) return;
+    console.log('[FRIDGETAB] readQrFromImage called, base64 length:', base64?.length || 0);
     setQrReading(true);
     try {
       const result = await apiRef.current.fridges.readQrFromImage(base64);
       if (result?.ok) {
+        console.log('[FRIDGETAB] QR read success, code:', result.code);
         setQrReadResult({ code: result.code, isDuplicate: result.isDuplicate });
         if (result.code && !result.isDuplicate) {
           setFormQrCode(result.code);
         }
+      } else {
+        console.warn('[FRIDGETAB] QR not found in image:', result?.message || 'no code');
+        setQrReadResult({ code: null, isDuplicate: false, notFound: true });
       }
     } catch (e) {
-      console.error('QR read error:', e);
+      console.error('[FRIDGETAB] QR read error:', e);
+      setQrReadResult({ code: null, isDuplicate: false, notFound: true });
     } finally {
       setQrReading(false);
     }
@@ -234,17 +240,20 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
         
         setQrReading(true);
         try {
+          console.log('[FRIDGETAB.handleImageFile] Sending QR image to main, size:', base64.length);
           const result = await apiRef.current.fridges.readQrFromImage(base64);
           if (result?.ok && result.code) {
             // Thành công đọc QR
+            console.log('[FRIDGETAB.handleImageFile] QR decoded:', result.code);
             setFormQrCode(result.code);
             setQrReadResult({ code: result.code, isDuplicate: result.isDuplicate });
           } else if (result?.ok) {
             // Không đọc được mã
+            console.warn('[FRIDGETAB.handleImageFile] QR not found in image');
             setQrReadResult({ code: null, isDuplicate: false, notFound: true });
           }
         } catch (e) {
-          console.error('Error reading QR from image:', e);
+          console.error('[FRIDGETAB.handleImageFile] QR read error:', e);
           setQrReadResult({ code: null, isDuplicate: false, notFound: true });
         } finally {
           setQrReading(false);
