@@ -9,7 +9,7 @@ const { app } = require('electron');
 const Database = require('better-sqlite3');
 const { runMigrations } = require('./migrations');
 
-let global_sqliteDb = null; // Global variable để quản lý kết nối
+let db = null; // Module-level variable để quản lý kết nối
  
 /**
  * Trả về thư mục gốc chứa data:
@@ -36,7 +36,7 @@ function initDatabase() {
   fs.mkdirSync(root, { recursive: true });
   fs.mkdirSync(getUploadsDir(), { recursive: true });
 
-  const db = new Database(getDbPath());
+  db = new Database(getDbPath());
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   runMigrations(db);
@@ -47,22 +47,27 @@ function initDatabase() {
  * Đóng kết nối database cũ và mở lại kết nối mới
  */
 function reinitDb() {
-  if (global_sqliteDb) {
+  if (db) {
     try {
-      global_sqliteDb.close();
+      if (db.open) {
+        db.close();
+      }
     } catch (e) {
       console.error('Error closing database:', e);
     }
   }
-  global_sqliteDb = initDatabase();
-  return global_sqliteDb;
+  db = null;
+  return initDatabase();
 }
  
 /**
- * Trả về kết nối database đang mở (cái đã được gọi initDatabase hoặc reinitDb)
+ * Trả về kết nối database đang mở (tự khởi tạo nếu chưa có)
  */
 function getDb() {
-  return global_sqliteDb;
+  if (!db || !db.open) {
+    return initDatabase();
+  }
+  return db;
 }
  
 module.exports = { initDatabase, reinitDb, getDataRoot, getDbPath, getUploadsDir, getDb };
