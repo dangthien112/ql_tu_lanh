@@ -80,7 +80,7 @@ export default function App() {
 
           {/* Tab Content - truyền lockEnabled và onToggleLock xuống */}
           <div className="max-w-[1400px] mx-auto">
-            <FridgeTab lockEnabled={lockEnabled} onToggleLock={toggleLock} />
+            <FridgeTab lockEnabled={lockEnabled} onToggleLock={toggleLock} activeTab={activeTab} />
             {activeTab === 'school' && <SchoolTab lockEnabled={lockEnabled} onToggleLock={toggleLock} />}
             {activeTab === 'stats' && <StatsTab />}
           </div>

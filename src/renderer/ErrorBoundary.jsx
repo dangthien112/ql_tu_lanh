@@ -6,7 +6,6 @@ export default function ErrorBoundary({ children }) {
 
   useEffect(() => {
     if (hasError) {
-      // Bật DevTools tạm thời để debug
       if (window.electron) {
         window.electron.mainWindow.webContents.openDevTools();
       }
@@ -18,11 +17,14 @@ export default function ErrorBoundary({ children }) {
       <div style={{ padding: '20px', textAlign: 'center', color: 'red' }}>
         <h2>Đã xảy ra lỗi</h2>
         <p>{errorMessage}</p>
-        <button 
-          onClick={() => setHasError(false)}
+        <button
+          onClick={() => {
+            setHasError(false);
+            setErrorMessage('');
+          }}
           className="mt-4 bg-blue-500 text-white px-4 py-2 rounded"
         >
-          Thử lại
+          Tải lại
         </button>
       </div>
     );
