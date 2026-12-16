@@ -870,126 +870,137 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
               </div>
 
               {/* Ảnh QR & Ảnh tủ - 2 cột ngang */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Ảnh QR */}
-                <fieldset className="border-2 border-dashed border-slate-300 rounded-xl p-3 min-h-[120px] flex flex-col items-center justify-center text-center group">
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                    disabled={qrReading}
-                    ref={qrInputRef}
-                    onChange={(e) => {
-                      e.target.files[0] && handleImageFile(e.target.files[0], 'qr');
-                      e.target.value = '';
-                    }}
-                  />
-                  <div
-                    className="flex flex-col items-center justify-center w-full cursor-pointer"
-                    onClick={() => qrInputRef.current?.click()}
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      e.currentTarget.classList.add('bg-blue-50', 'border-blue-400');
-                    }}
-                    onDragLeave={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      e.currentTarget.classList.remove('bg-blue-50', 'border-blue-400');
-                    }}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      e.currentTarget.classList.remove('bg-blue-50', 'border-blue-400');
-                      const file = e.dataTransfer.files[0];
-                      if (file) handleImageFile(file, 'qr');
-                    }}
-                  >
-                    {qrImageObjectUrl ? (
-                      <div className="relative w-full h-32 rounded-lg overflow-hidden bg-slate-100">
-                        <img src={qrImageObjectUrl} alt="Ảnh mã QR" className="w-full h-full object-cover" />
-                        <button
-                          onClick={() => {
-                            if (qrImageObjectUrl) URL.revokeObjectURL(qrImageObjectUrl);
-                            setQrImageObjectUrl('');
-                            setFormQrImageBase64(null);
-                            setFormQrImagePreview('');
-                            setQrReadResult(null);
-                          }}
-                          className="absolute top-1 right-1 p-1 bg-black/50 text-white rounded-full hover:bg-black/70 transition-colors"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="flex flex-col items-center justify-center gap-2 p-3">
-                        <div className="p-3 bg-slate-100 rounded-full">{icon}</div>
-                        <span className="text-sm font-medium">Ảnh mã QR</span>
-                        <span className="text-xs text-slate-400">Kéo thả hoặc click chọn file</span>
-                      </div>
-                    )}
+              <div className="grid grid-cols-2 gap-4">
+                {/* Cột 1: Ảnh mã QR */}
+                <div className="flex flex-col gap-2">
+                  <label className="text-sm font-medium text-slate-700">Ảnh mã QR</label>
+                  <div className="relative">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                      disabled={qrReading}
+                      ref={qrInputRef}
+                      onChange={(e) => {
+                        e.target.files[0] && handleImageFile(e.target.files[0], 'qr');
+                        e.target.value = '';
+                      }}
+                    />
+                    <div
+                      className="border-2 border-dashed border-slate-300 rounded-lg p-4 flex flex-col items-center justify-center text-center cursor-pointer hover:bg-slate-50 transition-colors"
+                      onClick={() => qrInputRef.current?.click()}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        e.currentTarget.classList.add('bg-blue-50', 'border-blue-400');
+                      }}
+                      onDragLeave={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        e.currentTarget.classList.remove('bg-blue-50', 'border-blue-400');
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        e.currentTarget.classList.remove('bg-blue-50', 'border-blue-400');
+                        const file = e.dataTransfer.files[0];
+                        if (file) handleImageFile(file, 'qr');
+                      }}
+                    >
+                      {qrImageObjectUrl ? (
+                        <div className="relative w-full aspect-square rounded-lg overflow-hidden bg-slate-100">
+                          <img src={qrImageObjectUrl} alt="Ảnh mã QR" className="w-full h-full object-cover" />
+                          <button
+                            onClick={() => {
+                              if (qrImageObjectUrl) URL.revokeObjectURL(qrImageObjectUrl);
+                              setQrImageObjectUrl('');
+                              setFormQrImageBase64(null);
+                              setFormQrImagePreview('');
+                              setQrReadResult(null);
+                            }}
+                            className="absolute top-1 right-1 p-1 bg-black/50 text-white rounded-full hover:bg-black/70 transition-colors"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col items-center justify-center gap-2">
+                          <QrCode className="w-8 h-8 text-blue-600" />
+                          <span className="text-sm font-medium text-slate-600">Kéo thả hoặc click chọn file</span>
+                          <span className="text-xs text-slate-400">Ctrl+V để dán từ clipboard</span>
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </fieldset>
+                </div>
 
-                {/* Ảnh tủ */}
-                <fieldset className="border-2 border-dashed border-slate-300 rounded-xl p-3 min-h-[120px] flex flex-col items-center justify-center text-center group">
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                    disabled={fridgeUploadPending}
-                    ref={fridgeInputRef}
-                    onChange={(e) => {
-                      e.target.files[0] && handleImageFile(e.target.files[0], 'fridge');
-                      e.target.value = '';
-                    }}
-                  />
-                  <div
-                    className="flex flex-col items-center justify-center w-full cursor-pointer"
-                    onClick={() => fridgeInputRef.current?.click()}
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      e.currentTarget.classList.add('bg-blue-50', 'border-blue-400');
-                    }}
-                    onDragLeave={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      e.currentTarget.classList.remove('bg-blue-50', 'border-blue-400');
-                    }}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      e.currentTarget.classList.remove('bg-blue-50', 'border-blue-400');
-                      const file = e.dataTransfer.files[0];
-                      if (file) handleImageFile(file, 'fridge');
-                    }}
-                  >
-                    {fridgeImageObjectUrl ? (
-                      <div className="relative w-full h-32 rounded-lg overflow-hidden bg-slate-100">
-                        <img src={fridgeImageObjectUrl} alt="Ảnh tủ lạnh" className="w-full h-full object-cover" />
-                        <button
-                          onClick={() => {
-                            if (fridgeImageObjectUrl) URL.revokeObjectURL(fridgeImageObjectUrl);
-                            setFridgeImageObjectUrl('');
-                            setFormFridgeImageBase64(null);
-                            setFormFridgeImagePreview('');
-                          }}
-                          className="absolute top-1 right-1 p-1 bg-black/50 text-white rounded-full hover:bg-black/70 transition-colors"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="flex flex-col items-center justify-center gap-2 p-3">
-                        <div className="p-3 bg-slate-100 rounded-full">{icon}</div>
-                        <span className="text-sm font-medium">Ảnh tủ lạnh</span>
-                        <span className="text-xs text-slate-400">Kéo thả hoặc click chọn file</span>
-                      </div>
-                    )}
+                {/* Cột 2: Ảnh tủ lạnh */}
+                <div className="flex flex-col gap-2">
+                  <label className="text-sm font-medium text-slate-700">Ảnh tủ lạnh</label>
+                  <div className="relative">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                      disabled={fridgeUploadPending}
+                      ref={fridgeInputRef}
+                      onChange={(e) => {
+                        e.target.files[0] && handleImageFile(e.target.files[0], 'fridge');
+                        e.target.value = '';
+                      }}
+                    />
+                    <div
+                      className="border-2 border-dashed border-slate-300 rounded-lg p-4 flex flex-col items-center justify-center text-center cursor-pointer hover:bg-slate-50 transition-colors"
+                      onClick={() => fridgeInputRef.current?.click()}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        e.currentTarget.classList.add('bg-blue-50', 'border-blue-400');
+                      }}
+                      onDragLeave={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        e.currentTarget.classList.remove('bg-blue-50', 'border-blue-400');
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        e.currentTarget.classList.remove('bg-blue-50', 'border-blue-400');
+                        const file = e.dataTransfer.files[0];
+                        if (file) handleImageFile(file, 'fridge');
+                      }}
+                    >
+                      {fridgeImageObjectUrl ? (
+                        <div className="relative w-full aspect-square rounded-lg overflow-hidden bg-slate-100">
+                          <img src={fridgeImageObjectUrl} alt="Ảnh tủ lạnh" className="w-full h-full object-cover" />
+                          <button
+                            onClick={() => {
+                              if (fridgeImageObjectUrl) URL.revokeObjectURL(fridgeImageObjectUrl);
+                              setFridgeImageObjectUrl('');
+                              setFormFridgeImageBase64(null);
+                              setFormFridgeImagePreview('');
+                            }}
+                            className="absolute top-1 right-1 p-1 bg-black/50 text-white rounded-full hover:bg-black/70 transition-colors"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col items-center justify-center gap-2">
+                          <Image className="w-8 h-8 text-green-600" />
+                          <span className="text-sm font-medium text-slate-600">Kéo thả hoặc click chọn file</span>
+                          <span className="text-xs text-slate-400">Ctrl+V để dán từ clipboard</span>
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </fieldset>
+                </div>
               </div>
+
+              {/* Chú thích nhỏ - tách biệt hoàn toàn dưới grid */}
+              <p className="mt-3 text-xs text-slate-500 text-center">
+                Hỗ trợ JPG, PNG, WebP. Kéo thả, click chọn file hoặc Ctrl+V dán ảnh. Ảnh mã QR sẽ tự động đọc mã.
+              </p>
             </div>
 
             {/* Fixed footer handled by Modal footer prop */}
