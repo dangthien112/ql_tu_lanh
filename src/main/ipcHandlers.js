@@ -894,19 +894,22 @@ function registerIpcHandlers(db) {
       // 1. Checkpoint WAL để đảm bảo dữ liệu mới nhất ghi vào data.db
       db.pragma('wal_checkpoint(TRUNCATE)');
       
-      // 2. Tạo bản sao tạm của data.db rồi nén vào zip gốc
-      const dbPath = getDataRoot();
+      // 2. Tạo bản sao an toàn của database đang chạy bằng hàm backup() của better-sqlite3
+      // Lấy đường dẫn file database đang mở từ db.name
+      const actualDbPath = db.name;
       const tempDbPath = '/tmp/backup_data.db';
-      fs.copyFileSync(dbPath, tempDbPath);
-      zip.addLocalFile(tempDbPath, '', 'data.db'); // Thêm file gốc
+      db.backup(tempDbPath); // An toàn, không bị khóa file, tự động xử lý WAL
       
-      // 3. Thêm toàn bộ uploads/
+      // 3. Thêm bản sao data.db vào zip gốc (đặt thẳng tên file data.db ở thư mục gốc)
+      zip.addLocalFile(tempDbPath, '', 'data.db');
+      
+      // 4. Thêm toàn bộ uploads/
       const uploadsPath = getUploadsDir();
       if (fs.existsSync(uploadsPath)) {
         zip.addLocalFolder(uploadsPath, 'uploads');
       }
       
-      // 4. Dọn file tạm
+      // 5. Dọn file tạm
       fs.unlinkSync(tempDbPath);
       
       const zipBuffer = zip.toBuffer();
@@ -949,7 +952,7 @@ function registerIpcHandlers(db) {
       }
       
       // Xóa cũ data.db và các file WAL/SHM cũ
-      const dbPath = getDataRoot();
+      const dbPath = path.join(getDataRoot(), 'data.db');
       ['data.db', 'data.db-wal', 'data.db-shm'].forEach(f => {
         const fp = path.join(dbPath, f);
         if (fs.existsSync(fp)) fs.unlinkSync(fp);
