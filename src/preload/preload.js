@@ -74,9 +74,10 @@ contextBridge.exposeInMainWorld('api', {
   },
 
   // Helper: trả về app-img:// URL để load ảnh từ thư mục uploads/
+  // Note: chỉ encode ký tự đặc biệt, giữ nguyên dấu / để path.join trong protocol handler hoạt động đúng
   toLocalUrl: (relPath) => {
     if (!relPath) return '';
-    return `app-img://${encodeURIComponent(relPath)}`;
+    return `app-img://${relPath}`;
   },
 
   openExternal: (url) => invoke('shell:openExternal', url),

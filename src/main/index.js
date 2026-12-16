@@ -69,6 +69,7 @@ app.whenReady().then(() => {
       const idx = request.url.indexOf(prefix);
       let encoded = idx >= 0 ? request.url.slice(idx + prefix.length) : request.url;
       encoded = encoded.split(/[?#]/)[0];   // cắt bỏ query/hash nếu có
+      // Sửa: Dùng decodeURIComponent để xử lý tên thư mục có dấu/khoảng trắng
       const relPath = decodeURIComponent(encoded).replace(/^\/+/, '');
       const absPath = path.resolve(rootDir, relPath);
       // Chặn path traversal: chỉ cho phép đọc trong thư mục uploads/

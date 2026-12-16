@@ -448,7 +448,7 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
 
   // --- Open image lightbox ---
   const openImageLightbox = (imgPath) => {
-    setImageModalSrc(`app-img://${encodeURIComponent(imgPath)}`);
+    setImageModalSrc(`app-img://${imgPath}`);
     setImageModalOpen(true);
   };
 
@@ -487,7 +487,7 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
                     title="Xem ảnh QR"
                   >
                     <img
-                      src={`app-img://${encodeURIComponent(f.qr_image_path)}`}
+                      src={window.api.toLocalUrl(f.qr_image_path)}
                       alt="QR"
                       className="w-8 h-6 object-cover rounded border border-slate-200"
                     />
@@ -500,7 +500,7 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
                     title="Xem ảnh tủ"
                   >
                     <img
-                      src={`app-img://${encodeURIComponent(f.fridge_image_path)}`}
+                      src={window.api.toLocalUrl(f.fridge_image_path)}
                       alt="Tủ"
                       className="w-8 h-6 object-cover rounded border border-slate-200"
                     />
