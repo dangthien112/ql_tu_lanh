@@ -3,7 +3,7 @@ import FridgeTab from './tabs/FridgeTab';
 import SchoolTab from './tabs/SchoolTab';
 import StatsTab from './tabs/StatsTab';
 import SettingsModal from './components/SettingsModal';
-import { Snowflake, School, BarChart3, Settings } from 'lucide-react';
+import { Snowflake, School, BarChart3, Settings, X } from 'lucide-react';
 
 const TABS = [
   { id: 'fridge', label: 'Tủ lạnh', icon: Snowflake },
