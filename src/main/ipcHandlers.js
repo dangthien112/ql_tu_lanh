@@ -903,7 +903,7 @@ function registerIpcHandlers(db) {
       }
       
       const zipBuffer = zip.toBuffer();
-      return { ok: true, data: zipBuffer };
+      return { ok: true, data: zipBuffer.toString('base64') };
     } catch (e) {
       console.error('Backup error:', e);
       return { ok: false, message: 'Lỗi tạo backup: ' + e.message };
@@ -913,12 +913,19 @@ function registerIpcHandlers(db) {
   // Khôi phục từ file .zip
   ipcMain.handle('backup:restore', async (_e, zipData) => {
     try {
-      if (!zipData || (typeof zipData !== 'string' && !Buffer.isBuffer(zipData))) {
+      // Nhận base64 hoặc ArrayBuffer từ renderer
+      let buffer;
+      if (Buffer.isBuffer(zipData)) {
+        buffer = zipData;
+      } else if (typeof zipData === 'string') {
+        buffer = Buffer.from(zipData, 'base64');
+      } else if (zipData instanceof ArrayBuffer) {
+        buffer = Buffer.from(zipData);
+      } else {
         return { ok: false, message: 'File backup không hợp lệ.' };
       }
       
       const AdmZip = require('adm-zip');
-      const buffer = Buffer.isBuffer(zipData) ? zipData : Buffer.from(zipData, 'base64');
       const zip = new AdmZip(buffer);
       
       // Xóa thư mục uploads hiện tại trước
@@ -1130,6 +1137,35 @@ function registerIpcHandlers(db) {
     }
   });
 
+  // Xuất danh sách trường ra Excel
+  ipcMain.handle('excel:exportSchools', async () => {
+    try {
+      const XLSX = require('xlsx');
+      
+      const schools = db.prepare('SELECT id, name, location, google_maps_url FROM schools ORDER BY name COLLATE NOCASE ASC').all();
+        
+      const wsData = schools.map(s => [
+        s.name,
+        s.location || '-',
+        s.google_maps_url || '-'
+      ]);
+        
+      const ws = XLSX.utils.aoa_to_sheet(
+        [['Tên trường', 'Vị trí', 'Link Google Maps'],
+         ...wsData]
+      );
+        
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Danh sách trường');
+      
+      const excelBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'buffer' });
+      return { ok: true, data: Buffer.from(excelBuffer).toString('base64') };
+    } catch (e) {
+      console.error('Excel export schools error:', e);
+      return { ok: false, message: 'Lỗi xuất Excel: ' + e.message };
+    }
+  });
+  
   // Link ngoài (Google Maps) - mở bằng trình duyệt mặc định
   ipcMain.handle('shell:openExternal', (_e, url) => {
     const { shell } = require('electron');

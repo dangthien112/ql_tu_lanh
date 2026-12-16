@@ -9,6 +9,17 @@ const Unlock = (props) => (
   </svg>
 );
 
+// Helper: chuyển base64 thành ArrayBuffer (không dùng Buffer)
+const base64ToArrayBuffer = (base64) => {
+  const binaryString = atob(base64);
+  const len = binaryString.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i++) {
+    bytes[i] = binaryString.charCodeAt(i);
+  }
+  return bytes.buffer;
+};
+
 export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
   const [tab, setTab] = useState('types');
   const apiRef = useRef(null);
@@ -104,7 +115,7 @@ export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
     if (!apiRef.current) return;
     try {
       const newEnabled = !lockEnabled;
-      await apiRef.current.lock.set({ enabled: newEnabled });
+      await apiRef.current.settings.setLockEnabled(newEnabled);
       onToggleLock?.(newEnabled);
     } catch (e) {
       setMsg({ text: 'Lỗi: ' + e.message, type: 'error' });
@@ -149,6 +160,17 @@ export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
     }
   };
 
+  // Export Excel danh sách điểm trường
+  const exportSchoolsToExcel = async () => {
+    if (!apiRef.current) return { ok: false, message: 'API không sẵn sàng' };
+    try {
+      const result = await apiRef.current.excel.exportSchools();
+      return result;
+    } catch (e) {
+      return { ok: false, message: 'Lỗi: ' + e.message };
+    }
+  };
+
   // Export lịch sử luân chuyển
   const exportHistoryToExcel = async () => {
     if (!apiRef.current) return { ok: false, message: 'API không sẵn sàng' };
@@ -182,9 +204,10 @@ export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
     }
   };
 
-  // Download file từ base64
-  const downloadFile = (base64Data, fileName, mimeType) => {
-    const blob = new Blob([Buffer.from(base64Data, 'base64')], { type: mimeType });
+  // Download file từ base64 (không dùng Buffer)
+  const downloadFromBase64 = (base64Data, fileName, mimeType) => {
+    const arrayBuffer = base64ToArrayBuffer(base64Data);
+    const blob = new Blob([arrayBuffer], { type: mimeType });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -193,9 +216,20 @@ export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
     URL.revokeObjectURL(url);
   };
 
-  // Download file từ buffer
-  const downloadBuffer = (buffer, fileName, mimeType) => {
+  // Download file từ ArrayBuffer
+  const downloadFromBuffer = (buffer, fileName, mimeType) => {
     const blob = new Blob([buffer], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // Tải về file mẫu
+  const downloadSample = (content, fileName, mimeType) => {
+    const blob = new Blob([content], { type: mimeType });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -368,14 +402,14 @@ export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
             <div className="p-6 bg-slate-50 rounded-lg">
               <h3 className="text-sm font-semibold text-slate-600 mb-4">Nhập / Xuất Excel</h3>
 
-              <div className="grid grid-cols-2 gap-3 mb-4">
+              <div className="grid grid-cols-3 gap-3 mb-4">
                 <div>
                   <label className="text-xs text-slate-500 block mb-1">Xuất danh sách tủ</label>
                   <button
                     onClick={async () => {
                       const result = await exportFridgesToExcel();
                       if (result?.ok && result.data) {
-                        downloadFile(result.data, 'danh_sach_tu.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+                        downloadFromBase64(result.data, 'danh_sach_tu.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
                         setMsg({ text: 'Xuất Excel thành công', type: 'success' });
                       } else {
                         alert(result?.message || 'Lỗi xuất Excel');
@@ -387,12 +421,29 @@ export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
                   </button>
                 </div>
                 <div>
+                  <label className="text-xs text-slate-500 block mb-1">Xuất danh sách trường</label>
+                  <button
+                    onClick={async () => {
+                      const result = await exportSchoolsToExcel();
+                      if (result?.ok && result.data) {
+                        downloadFromBase64(result.data, 'danh_sach_truong.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+                        setMsg({ text: 'Xuất Excel thành công', type: 'success' });
+                      } else {
+                        alert(result?.message || 'Lỗi xuất Excel');
+                      }
+                    }}
+                    className="w-full px-4 py-2 bg-cyan-600 text-white rounded-lg hover:bg-cyan-700 text-sm font-medium"
+                  >
+                    <Download className="w-4 h-4 mr-2 inline" /> Xuất Excel trường
+                  </button>
+                </div>
+                <div>
                   <label className="text-xs text-slate-500 block mb-1">Xuất lịch sử luân chuyển</label>
                   <button
                     onClick={async () => {
                       const result = await exportHistoryToExcel();
                       if (result?.ok && result.data) {
-                        downloadFile(result.data, 'lich_su_luan_chuyen.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+                        downloadFromBase64(result.data, 'lich_su_luan_chuyen.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
                         setMsg({ text: 'Xuất Excel thành công', type: 'success' });
                       } else {
                         alert(result?.message || 'Lỗi xuất Excel');
@@ -408,12 +459,24 @@ export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
               <div className="grid grid-cols-2 gap-3 mb-4">
                 <div>
                   <label className="text-xs text-slate-500 block mb-1">Nhập danh sách trường</label>
-                  <input
-                    type="file"
-                    accept=".xlsx,.xls"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                    ref={importSchoolFile}
-                  />
+                  <div className="flex gap-2">
+                    <input
+                      type="file"
+                      accept=".xlsx,.xls"
+                      className="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                      ref={importSchoolFile}
+                    />
+                    <button
+                      onClick={() => {
+                        const sampleContent = 'Tên trường,Vị trí,Link Google Maps\nTrường A,Phòng 101,https://maps.google.com\nTrường B,Phòng 202,https://maps.google.com';
+                        downloadSample(sampleContent, 'mau_truong.xlsx', 'text/csv');
+                      }}
+                      className="px-2 py-2 bg-purple-50 border border-purple-200 rounded-lg text-xs text-purple-600 hover:bg-purple-100 cursor-pointer"
+                      title="Tải file mẫu"
+                    >
+                      <Download className="w-4 h-4" />
+                    </button>
+                  </div>
                   <button
                     onClick={async () => {
                       if (!importSchoolFile?.current?.files?.[0]) return;
@@ -432,19 +495,31 @@ export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
                       };
                       reader.readAsText(file);
                     }}
-                    className="w-full px-3 py-2 bg-green-50 border border-green-200 rounded-lg text-xs text-green-600 hover:bg-green-100 cursor-pointer"
+                    className="mt-2 w-full px-3 py-2 bg-green-50 border border-green-200 rounded-lg text-xs text-green-600 hover:bg-green-100 cursor-pointer"
                   >
                     <Upload className="w-4 h-4 mr-1 inline" /> Chọn file
                   </button>
                 </div>
                 <div>
                   <label className="text-xs text-slate-500 block mb-1">Nhập danh sách tủ</label>
-                  <input
-                    type="file"
-                    accept=".xlsx,.xls"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                    ref={importFridgeFile}
-                  />
+                  <div className="flex gap-2">
+                    <input
+                      type="file"
+                      accept=".xlsx,.xls"
+                      className="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm"
+                      ref={importFridgeFile}
+                    />
+                    <button
+                      onClick={() => {
+                        const sampleContent = 'Mã QR,Loại tủ,Điểm trường,Ngày cấp,Ghi chú\nQR001,Nhỏ,A,2024-01-15,\nQR002,Vừa,B,2024-02-20,';
+                        downloadSample(sampleContent, 'mau_tu.xlsx', 'text/csv');
+                      }}
+                      className="px-2 py-2 bg-purple-50 border border-purple-200 rounded-lg text-xs text-purple-600 hover:bg-purple-100 cursor-pointer"
+                      title="Tải file mẫu"
+                    >
+                      <Download className="w-4 h-4" />
+                    </button>
+                  </div>
                   <button
                     onClick={async () => {
                       if (!importFridgeFile?.current?.files?.[0]) return;
@@ -463,7 +538,7 @@ export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
                       };
                       reader.readAsText(file);
                     }}
-                    className="w-full px-3 py-2 bg-orange-50 border border-orange-200 rounded-lg text-xs text-orange-600 hover:bg-orange-100 cursor-pointer"
+                    className="mt-2 w-full px-3 py-2 bg-orange-50 border border-orange-200 rounded-lg text-xs text-orange-600 hover:bg-orange-100 cursor-pointer"
                   >
                     <Upload className="w-4 h-4 mr-1 inline" /> Chọn file
                   </button>
@@ -471,7 +546,8 @@ export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
               </div>
 
               <p className="mt-3 text-xs text-slate-500">
-                File mẫu: Cột 1=Tên trường, Cột 2=Vị trí, Cột 3=Link Google Maps cho trường<br/>
+                <AlertCircle className="w-4 h-4 inline mr-1" />
+                Cột 1=Tên trường, Cột 2=Vị trí, Cột 3=Link Google Maps cho trường<br/>
                 Cột 1=Mã QR, Cột 2=Loại tủ, Cột 3=Trường, Cột 4=Ngày cấp, Cột 5=Ghi chú cho tủ
               </p>
             </div>
@@ -489,7 +565,8 @@ export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
                     onClick={async () => {
                       const result = await createBackup();
                       if (result?.ok && result.data) {
-                        downloadBuffer(result.data, 'backup_tu_lanh.zip', 'application/zip');
+                        // result.data là ArrayBuffer từ Main process
+                        downloadFromBuffer(result.data, 'backup_tu_lanh.zip', 'application/zip');
                         setMsg({ text: 'Đã tạo file backup thành công', type: 'success' });
                       } else {
                         alert(result?.message || 'Lỗi tạo backup');
@@ -526,7 +603,7 @@ export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
                       };
                       reader.readAsArrayBuffer(file);
                     }}
-                    className="w-full px-3 py-2 bg-green-50 border border-green-200 rounded-lg text-xs text-green-600 hover:bg-green-100 cursor-pointer"
+                    className="mt-2 w-full px-3 py-2 bg-green-50 border border-green-200 rounded-lg text-xs text-green-600 hover:bg-green-100 cursor-pointer"
                   >
                     <Upload className="w-4 h-4 mr-1 inline" /> Chọn file .zip
                   </button>
