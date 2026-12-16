@@ -1,7 +1,7 @@
 /**
  * Database helper: khởi tạo & mở connection SQLite (better-sqlite3)
  * File data.db + thư mục uploads/ nằm CÙNG CẤP với file chạy (dev: thư mục gốc dự án;
- * packaged: cùng cấp với .exe) để tránh mất dữ liệu khi cập nhật app.
+ * packaged: Documents/QuanLyTuLanh_Data) để tránh lỗi Windows UAC và bảo toàn dữ liệu khi cài đè.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -12,11 +12,13 @@ const { runMigrations } = require('./migrations');
 let global_sqliteDb = null; // Global variable để quản lý kết nối
  
 /**
- * Trả về thư mục gốc chứa data: dev -> project root, packaged -> thư mục chứa .exe
+ * Trả về thư mục gốc chứa data:
+ * - dev: project root
+ * - packaged: Documents/QuanLyTuLanh_Data (an toàn, tránh UAC, giữ dữ liệu khi cài đè)
  */
 function getDataRoot() {
   if (app.isPackaged) {
-    return path.dirname(process.execPath);
+    return path.join(app.getPath('documents'), 'QuanLyTuLanh_Data');
   }
   return path.join(__dirname, '..', '..');
 }
@@ -31,6 +33,7 @@ function getUploadsDir() {
  
 function initDatabase() {
   const root = getDataRoot();
+  fs.mkdirSync(root, { recursive: true });
   fs.mkdirSync(getUploadsDir(), { recursive: true });
 
   const db = new Database(getDbPath());

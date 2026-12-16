@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { app, BrowserWindow, shell, protocol, net, ipcMain } = require('electron');
-const { initDatabase, getDataRoot, getUploadsDir } = require('./db');
+const { initDatabase, getDataRoot, getUploadsDir, reinitDb } = require('./db');
 const { registerIpcHandlers } = require('./ipcHandlers');
 
 // Dev: Vite server; Prod: file build

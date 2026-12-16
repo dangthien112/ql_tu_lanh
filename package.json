@@ -54,26 +54,28 @@
     "asarUnpack": [
       "node_modules/better-sqlite3/**/*",
       "node_modules/sharp/**/*",
+      "node_modules/@img/**/*",
       "node_modules/zxing-wasm/**/*"
     ],
     "win": {
       "target": [
         {
-          "target": "portable",
+          "target": "nsis",
           "arch": [
             "x64"
           ]
         }
       ],
+      "artifactName": "QuanLyTuLanh-Setup.exe",
       "icon": "build/icon.ico"
     },
-    "extraResources": [
-      {
-        "from": "uploads/",
-        "to": "uploads",
-        "filter": ["**/*"]
-      }
-    ],
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Quản lý Tủ lạnh"
+    },
     "publish": null
   }
 }

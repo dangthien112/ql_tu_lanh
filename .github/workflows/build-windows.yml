@@ -21,23 +21,13 @@ jobs:
       - name: Install dependencies
         run: npm ci
         
-      - name: Install app dependencies for Windows
-        run: npm run postinstall
-        
       - name: Build application
         run: npm run build
         
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: windows-exe
+          name: windows-setup
           path: |
-            dist/
-            release/*.exe
-            release/*.dll
-            release/*.js
-            release/*.node
-            uploads/
-            data.db
-            node_modules/
+            dist/QuanLyTuLanh-Setup.exe
           retention-days: 30
