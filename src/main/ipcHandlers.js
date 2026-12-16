@@ -698,8 +698,8 @@ function registerIpcHandlers(db) {
   ipcMain.handle('fridges:transfer', async (_e, payload) => {
     const { fridgeId, targetSchoolId, rotationDate, reason } = payload;
 
-    if (!fridgeId || !targetSchoolId || !rotationDate || !reason) {
-      return { ok: false, message: 'Thieu thong tin: fridgeId, targetSchoolId, rotationDate, reason' };
+    if (!fridgeId || !targetSchoolId || !rotationDate) {
+      return { ok: false, message: 'Thiếu thông tin: fridgeId, targetSchoolId, rotationDate' };
     }
 
     try {

@@ -22,7 +22,7 @@ contextBridge.exposeInMainWorld('api', {
     update: (id, data) => invoke('fridges:update', id, data),
     delete: (id) => invoke('fridges:delete', id),
     history: (id) => invoke('fridges:history', id),
-    transfer: (id, payload) => invoke('fridges:transfer', id, payload),
+    transfer: (payload) => invoke('fridges:transfer', payload),
     checkQrDuplicate: (qr, excludeId) => invoke('fridges:checkQrDuplicate', qr, excludeId),
     readQrFromImage: (base64) => invoke('fridges:readQrFromImage', base64),
   },

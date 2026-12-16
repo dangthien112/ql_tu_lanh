@@ -414,7 +414,7 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
     };
 
     try {
-      const result = await apiRef.current.fridges.transfer(rotatingFridge.id, payload);
+      const result = await apiRef.current.fridges.transfer(payload);
       if (result?.ok) {
         closeRotationForm();
         loadFridges();
@@ -1059,73 +1059,7 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
         </div>
       )}
 
-      {/* Rotation Modal */}
-      {rotationModalOpen && rotatingFridge && (
-        <Modal
-          title={`Luuan chuyen tu ${rotatingFridge.qr_code}`}
-          maxWidth="max-w-2sm"
-          onClose={closeRotationForm}
-          footer={
-            <>
-              <button onClick={closeRotationForm} className="px-4 py-2 text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200">
-                Huy
-              </button>
-              <button
-                onClick={handleRotation}
-                disabled={rotLoading}
-                className={`px-4 py-2 rounded-lg font-medium ${
-                  rotLoading ? 'bg-slate-300 text-slate-500 cursor-not-allowed' : 'bg-yellow-600 text-white hover:bg-yellow-700'
-                }`}
-              >
-                {rotLoading ? 'Dang xu ly...' : 'Ket thuc'}
-              </button>
-            </>
-          }
-        >
-          <div className="space-y-4">
-            {rotError && (
-              <div className="mb-3 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">{rotError}</div>
-            )}
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Truong dich</label>
-              <select
-                value={rotTargetSchoolId}
-                onChange={(e) => setRotTargetSchoolId(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                disabled={rotLoading}
-              >
-                <option value="">-- Chon truong --</option>
-                {schools.map((s) => (
-                  <option key={s.id} value={s.id} selected={s.id === rotatingFridge.school_id}>
-                    {s.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Ngay luan chuyen</label>
-              <input
-                type="date"
-                value={rotDate}
-                onChange={(e) => setRotDate(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                disabled={rotLoading}
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Ly do</label>
-              <textarea
-                value={rotReason}
-                onChange={(e) => setRotReason(e.target.value)}
-                rows={3}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                disabled={rotLoading}
-                placeholder="Ly do luan chuyen (tuy chon)"
-              ></textarea>
-            </div>
-          </div>
-        </Modal>
-      )}
+
 
       {/* History Modal */}
       {historyModalOpen && historyFridgeId && (
