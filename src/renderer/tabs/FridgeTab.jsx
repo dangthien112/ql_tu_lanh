@@ -29,6 +29,7 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
   const [schools, setSchools] = useState([]);
   const [types, setTypes] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [schoolLoading, setSchoolLoading] = useState(false);
   const [error, setError] = useState('');
 
   // Form state
@@ -104,9 +105,16 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
         // Load types
         window.api.types.list().then((t) => setTypes(t || [])).catch(() => setTypes([]));
         // Load schools
+        setSchoolLoading(true);
         window.api.schools.list({ search: '', countFilter: 'all', typeFilter: 'all' }).then(
-          (s) => setSchools(s || [])
-        ).catch(() => setSchools([]));
+          (s) => {
+            setSchools(s || []);
+            setSchoolLoading(false);
+          }
+        ).catch(() => {
+          setSchools([]);
+          setSchoolLoading(false);
+        });
         setLoading(false);
       }
     }, 200);
@@ -147,6 +155,15 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
 
   // --- Helper: format date ---
   const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('vi-VN') : '-');
+
+  // Helper: get today's local date in YYYY-MM-DD format
+  const getTodayLocal = () => {
+    const d = new Date();
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  };
 
   // --- Convert file to base64 ---
   const fileToBase64 = (file) => {
@@ -305,7 +322,7 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
       setFormSchoolId('');
       setFormQrCode('');
       setFormTypeId('');
-      setFormDeliveryDate('');
+      setFormDeliveryDate(getTodayLocal());
       setFormNotes('');
       setFormQrImageBase64(null);
       setFormQrImagePreview('');
@@ -379,7 +396,7 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
   const openRotationForm = (fridge) => {
     setRotatingFridge(fridge);
     setRotTargetSchoolId('');
-    setRotDate(new Date().toISOString().split('T')[0]);
+    setRotDate(getTodayLocal());
     setRotReason('');
     setRotError('');
     setRotationModalOpen(true);
@@ -409,13 +426,14 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
     setRotError('');
 
     const payload = {
+      fridgeId: rotatingFridge.id,
       targetSchoolId: Number(rotTargetSchoolId),
       rotationDate: rotDate,
       reason: rotReason.trim() || null,
     };
 
     try {
-      const result = await apiRef.current.fridges.transfer(payload);
+      const result = await apiRef.current.fridges.rotate(payload);
       if (result?.ok) {
         closeRotationForm();
         loadFridges();
@@ -870,7 +888,8 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
                     onCreateNew={async (name) => {
                       const result = await apiRef.current?.schools?.create({ name });
                       if (result?.ok) {
-                        const newSchool = result;
+                        // Tạo đối tượng school đầy đủ từ id và name
+                        const newSchool = { id: result.id, name: name };
                         setSchools((prev) => [...prev, newSchool].filter(Boolean));
                       }
                       return result;
@@ -1143,7 +1162,7 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
                   onCreateNew={async (name) => {
                     const result = await apiRef.current?.schools?.create({ name });
                     if (result?.ok) {
-                      const newSchool = result;
+                      const newSchool = { id: result.id, name: name };
                       setSchools((prev) => [...prev, newSchool].filter(Boolean));
                     }
                     return result;

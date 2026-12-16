@@ -669,14 +669,48 @@ function registerIpcHandlers(db) {
     return { ok: true };
   });
 
-  // Xóa tủ: xóa bản ghi + file ảnh + lịch sử luân chuyển
+  // Xóa tủ: xóa bản ghi + file ảnh + lịch sử luân chuyển (bọc trong transaction)
   ipcMain.handle('fridges:delete', (_e, id) => {
     const f = db.prepare('SELECT * FROM fridges WHERE id = ?').get(Number(id));
     if (!f) return { ok: false, message: 'Không tìm thấy tủ lạnh.' };
-    db.prepare('DELETE FROM fridges WHERE id = ?').run(Number(id));
-    db.prepare('DELETE FROM rotation_history WHERE fridge_id = ?').run(Number(id));
-    removeImageFiles([f.qr_image_path, f.fridge_image_path]);
-    return { ok: true, message: 'Đã xóa tủ lạnh.' };
+
+    // Bắt đầu transaction bằng API của better-sqlite3
+    const deleteTx = db.transaction(() => {
+      // 1. Xóa các bản ghi lịch sử luân chuyển liên quan trước (tránh FOREIGN KEY constraint)
+      db.prepare('DELETE FROM rotation_history WHERE fridge_id = ?').run(Number(id));
+
+      // 2. Xóa bản ghi tủ sau khi đã xóa lịch sử
+      db.prepare('DELETE FROM fridges WHERE id = ?').run(Number(id));
+
+      // 3. Dọn dẹp file ảnh và thư mục
+      // Xóa file ảnh riêng lẻ nếu tồn tại
+      if (f.qr_image_path && fs.existsSync(path.join(getDataRoot(), f.qr_image_path))) {
+        fs.unlinkSync(path.join(getDataRoot(), f.qr_image_path));
+      }
+      if (f.fridge_image_path && fs.existsSync(path.join(getDataRoot(), f.fridge_image_path))) {
+        fs.unlinkSync(path.join(getDataRoot(), f.fridge_image_path));
+      }
+
+      // Xóa thư mục rỗng từ trong ra ngoài (chỉ trong uploads/)
+      const dirs = new Set();
+      if (f.qr_image_path) dirs.add(path.dirname(f.qr_image_path));
+      if (f.fridge_image_path) dirs.add(path.dirname(f.fridge_image_path));
+
+      for (const dir of Array.from(dirs).sort((a, b) => b.length - a.length)) {
+        try {
+          if (!dir.startsWith(getUploadsDir())) continue;
+          if (fs.existsSync(dir) && fs.readdirSync(dir).length === 0) fs.rmdirSync(dir);
+        } catch { /* bỏ qua */ }
+      }
+    });
+
+    try {
+      deleteTx(); // Execute the transaction
+      return { ok: true, message: 'Đã xóa tủ lạnh.' };
+    } catch (error) {
+      console.error('Lỗi xóa tủ:', error);
+      return { ok: false, message: 'Lỗi khi xóa tủ: ' + (error?.message || error) };
+    }
   });
 
   // Lịch sử luân chuyển của một tủ (sắp xếp mới → cũ)
@@ -695,8 +729,9 @@ function registerIpcHandlers(db) {
   });
 
   // Luân chuyển tủ (Giai đoạn 4)
-  ipcMain.handle('fridges:transfer', async (_e, payload) => {
-    const { fridgeId, targetSchoolId, rotationDate, reason } = payload;
+  ipcMain.handle('fridges:rotate', async (_e, payload) => {
+    console.log('ROTATE_PAYLOAD:', payload);
+    const { fridgeId, targetSchoolId, rotationDate, reason } = payload || {};
 
     if (!fridgeId || !targetSchoolId || !rotationDate) {
       return { ok: false, message: 'Thiếu thông tin: fridgeId, targetSchoolId, rotationDate' };
@@ -720,29 +755,90 @@ function registerIpcHandlers(db) {
       db.prepare('INSERT INTO rotation_history (fridge_id, from_school_id, to_school_id, rotation_date, reason) VALUES (?, ?, ?, ?, ?)')
         .run(fridgeId, oldSchoolId, targetSchoolId, rotationDate, reason);
 
-      // 5. Di chuyen anh neu co
+      // 5. Di chuyển nguyên thư mục tủ sang trường mới
       if (fridge.fridge_image_path || fridge.qr_image_path) {
-        const oldSchoolName = oldSchoolId ? db.prepare('SELECT name FROM schools WHERE id = ?').get(oldSchoolId)?.name : '';
-        const newSchoolName = targetSchoolId ? db.prepare('SELECT name FROM schools WHERE id = ?').get(targetSchoolId)?.name : '';
+        // Lấy tên trường cũ và mới
+        const oldSchool = db.prepare('SELECT name FROM schools WHERE id = ?').get(oldSchoolId);
+        const newSchool = db.prepare('SELECT name FROM schools WHERE id = ?').get(targetSchoolId);
 
-        if (oldSchoolName && newSchoolName) {
-          // Di chuyen anh tu lanh
-          if (fridge.fridge_image_path) {
-            const oldAbs = path.join(getDataRoot(), fridge.fridge_image_path);
-            if (fs.existsSync(oldAbs)) {
-              const newDir = path.join(getUploadsDir(), newSchoolName.replace(/\s+/g, '_'), path.basename(fridge.fridge_image_path));
-              fs.mkdirSync(path.dirname(newDir), { recursive: true });
-              fs.renameSync(oldAbs, newDir);
+        if (oldSchool && newSchool) {
+          const oldSchoolName = oldSchool.name;
+          const newSchoolName = newSchool.name;
+          const oldSchoolSeg = slugify(oldSchoolName);
+          const newSchoolSeg = slugify(newSchoolName);
+          const qrCode = fridge.qr_code || '';
+          const qrSeg = slugify(qrCode);
+
+          // Xác định thư mục hiện tại của tủ (từ ảnh nào có)
+          const oldFridgeImageAbsPath = fridge.fridge_image_path ? path.join(getDataRoot(), fridge.fridge_image_path) : null;
+          const oldQrImageAbsPath = fridge.qr_image_path ? path.join(getDataRoot(), fridge.qr_image_path) : null;
+
+          // Thư mục folder hiện tại: uploads/<oldSchoolFolder>/<qrFolder>
+          let oldFridgeDir = null;
+          if (oldFridgeImageAbsPath) {
+            oldFridgeDir = path.dirname(oldFridgeImageAbsPath);
+          } else if (oldQrImageAbsPath) {
+            oldFridgeDir = path.dirname(oldQrImageAbsPath);
+          }
+
+          // Nếu không có ảnh, tìm theo đường dẫn mẫu
+          if (!oldFridgeDir) {
+            const potentialDir = path.join(getUploadsDir(), oldSchoolSeg, qrSeg);
+            if (fs.existsSync(potentialDir)) {
+              oldFridgeDir = path.join(getDataRoot(), potentialDir);
             }
           }
-          // Di chuyen anh QR
-          if (fridge.qr_image_path) {
-            const oldAbs = path.join(getDataRoot(), fridge.qr_image_path);
-            if (fs.existsSync(oldAbs)) {
-              const newDir = path.join(getUploadsDir(), newSchoolName.replace(/\s+/g, '_'), path.basename(fridge.qr_image_path));
-              fs.mkdirSync(path.dirname(newDir), { recursive: true });
-              fs.renameSync(oldAbs, newDir);
+
+          // Thư mục đích mới
+          const newFridgeDir = path.join(getUploadsDir(), newSchoolSeg, qrSeg);
+
+          // Di chuyển nguyên thư mục tủ
+          if (oldFridgeDir && oldFridgeDir !== newFridgeDir) {
+            // Xóa thư mục đích nếu tồn tại và rỗng
+            if (fs.existsSync(newFridgeDir) && fs.readdirSync(newFridgeDir).length === 0) {
+              fs.rmSync(newFridgeDir, { recursive: true, force: true });
             }
+
+            // Tạo thư mục cha trường mới
+            const newSchoolDir = path.join(getUploadsDir(), newSchoolSeg);
+            if (!fs.existsSync(newSchoolDir)) {
+              fs.mkdirSync(newSchoolDir, { recursive: true });
+            }
+
+            console.log(`[MOVE_IMG] Di chuyển thư mục tủ: ${oldFridgeDir} -> ${newFridgeDir}`);
+
+            try {
+              // Rename chuyển toàn bộ folder
+              fs.renameSync(oldFridgeDir, newFridgeDir);
+
+              // Cập nhật đường dẫn mới trong DB
+              const newFridgeRelPath = path.relative(getDataRoot(), path.join(newFridgeDir, path.basename(fridge.fridge_image_path || ''))).split(path.sep).join('/');
+              const newQrRelPath = path.relative(getDataRoot(), path.join(newFridgeDir, path.basename(fridge.qr_image_path || ''))).split(path.sep).join('/');
+
+              db.prepare("UPDATE fridges SET fridge_image_path = ?, qr_image_path = ? WHERE id = ?").run(newFridgeRelPath, newQrRelPath, fridgeId);
+            } catch (e) {
+              // Fallback cho lỗi rename (ví dụ: khác ổ đĩa trên Windows)
+              console.warn(`[MOVE_IMG] Lỗi rename, thử copy/rm: ${e.message}`);
+              try {
+                fs.cpSync(oldFridgeDir, newFridgeDir, { recursive: true });
+                fs.rmSync(oldFridgeDir, { recursive: true, force: true });
+
+                // Cập nhật đường dẫn mới trong DB
+                const newFridgeRelPath = path.relative(getDataRoot(), path.join(newFridgeDir, path.basename(fridge.fridge_image_path || ''))).split(path.sep).join('/');
+                const newQrRelPath = path.relative(getDataRoot(), path.join(newFridgeDir, path.basename(fridge.qr_image_path || ''))).split(path.sep).join('/');
+
+                db.prepare("UPDATE fridges SET fridge_image_path = ?, qr_image_path = ? WHERE id = ?").run(newFridgeRelPath, newQrRelPath, fridgeId);
+              } catch (e2) {
+                console.error(`[MOVE_IMG] Lỗi copy folder: ${e2.message}`);
+              }
+            }
+          }
+
+          // Xóa thư mục trường cũ nếu rỗng
+          const oldSchoolFolderPath = path.join(getUploadsDir(), oldSchoolSeg);
+          if (fs.existsSync(oldSchoolFolderPath) && fs.readdirSync(oldSchoolFolderPath).length === 0) {
+            fs.rmSync(oldSchoolFolderPath, { recursive: true, force: true });
+            console.log(`[MOVE_IMG] Đã xóa thư mục trường cũ rỗng: ${oldSchoolFolderPath}`);
           }
         }
       }

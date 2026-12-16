@@ -21,10 +21,7 @@ export default function SchoolCombobox({
 
   // Convert school.name to searchable format (remove accents for Vietnamese search)
   const normalize = (str) => {
-    return str
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '');
+    return String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   };
 
   useEffect(() => {
@@ -35,12 +32,12 @@ export default function SchoolCombobox({
 
   useEffect(() => {
     // Filter options when input changes
-    if (!inputValue.trim()) {
+    if (!String(inputValue || '').trim()) {
       setFiltered([]);
       return;
     }
     const keyword = normalize(inputValue);
-    const matches = options.filter((o) => normalize(o.name).includes(keyword));
+    const matches = (options || []).filter((o) => normalize(o?.name).includes(keyword)).filter(Boolean);
     setFiltered(matches.slice(0, 10)); // Limit to 10 options
   }, [inputValue, options]);
 
@@ -63,13 +60,13 @@ export default function SchoolCombobox({
   };
 
   const handleCreateNew = () => {
-    if (!onCreateNew || !inputValue.trim()) return;
-    const newSchool = onCreateNew(inputValue.trim());
+    if (!onCreateNew || !String(inputValue || '').trim()) return;
+    const newSchool = onCreateNew(String(inputValue || '').trim());
     newSchool.then((result) => {
       if (result?.ok) {
-        const name = result.school?.name || inputValue.trim();
+        const name = String(inputValue || '').trim();
         setInputValue(name);
-        onChange(result.school?.id || result.id);
+        onChange(result.id);
         setShowDropdown(false);
       }
     });
@@ -85,7 +82,7 @@ export default function SchoolCombobox({
 
   // Check if input value doesn't match any existing school
   const inputMatchesExisting = filtered.length > 0;
-  const showCreateOption = inputValue.trim() && !inputMatchesExisting && !loading && onCreateNew;
+  const showCreateOption = String(inputValue || '').trim() && !inputMatchesExisting && !loading && onCreateNew;
 
   return (
     <div ref={dropdownRef} className="relative" style={{ zIndex: 999 }}>
