@@ -18,7 +18,9 @@ import Modal from '../components/Modal';
 
 const PAGE_SIZE = 30;
 
-export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onToggleLock }) {
+export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onToggleLock, activeTab }) {
+  if (activeTab !== 'fridge') return null;
+
   const [fridges, setFridges] = useState([]);
   const [schools, setSchools] = useState([]);
   const [types, setTypes] = useState([]);
