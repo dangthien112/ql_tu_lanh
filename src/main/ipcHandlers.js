@@ -9,6 +9,7 @@ const path = require('node:path');
 const os = require('node:os');
 const sharp = require('sharp');
 const { getDataRoot, getUploadsDir, initDatabase, reinitDb, getDb } = require('./db');
+
 function hashPin(pin) {
   return crypto.createHash('sha256').update(String(pin)).digest('hex');
 }
@@ -332,7 +333,7 @@ function registerIpcHandlers(db) {
 
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
 
-    const rows = db
+    const rows = getDb()
       .prepare(
         `SELECT s.*,
            (SELECT COUNT(*) FROM fridges f WHERE f.school_id = s.id) AS fridge_count
@@ -367,13 +368,13 @@ function registerIpcHandlers(db) {
     if (!data.name || !String(data.name).trim()) {
       return { ok: false, message: 'Tên điểm trường không được để trống.' };
     }
-    const exists = db
+    const exists = getDb()
       .prepare('SELECT id FROM schools WHERE name = ? COLLATE NOCASE')
       .get(String(data.name).trim());
     if (exists) {
       return { ok: false, message: `Đã tồn tại điểm trường "${data.name}".` };
     }
-    const result = db
+    const result = getDb()
       .prepare('INSERT INTO schools(name, location, google_maps_url) VALUES(?, ?, ?)')
       .run(String(data.name).trim(), data.location || '', data.google_maps_url || '');
     return { ok: true, id: Number(result.lastInsertRowid) };
@@ -383,7 +384,7 @@ function registerIpcHandlers(db) {
     if (!data.name || !String(data.name).trim()) {
       return { ok: false, message: 'Tên điểm trường không được để trống.' };
     }
-    const result = db
+    const result = getDb()
       .prepare('UPDATE schools SET name = ?, location = ?, google_maps_url = ? WHERE id = ?')
       .run(String(data.name).trim(), data.location || '', data.google_maps_url || '', Number(id));
     return result.changes > 0
@@ -392,7 +393,7 @@ function registerIpcHandlers(db) {
   });
 
   ipcMain.handle('schools:delete', (_e, id) => {
-    const count = db
+    const count = getDb()
       .prepare('SELECT COUNT(*) AS c FROM fridges WHERE school_id = ?')
       .get(Number(id)).c;
     if (count > 0) {
@@ -418,7 +419,7 @@ function registerIpcHandlers(db) {
   });
 
   ipcMain.handle('schools:getFridges', (_e, schoolId) => {
-    return db
+    return getDb()
       .prepare(
         `SELECT f.id, f.qr_code, f.delivery_date, f.notes, f.qr_image_path, f.fridge_image_path,
                 t.name AS type_name
@@ -480,7 +481,7 @@ function registerIpcHandlers(db) {
 
   // ============ THỐNG KÊ (stats) ============
   ipcMain.handle('stats:overview', () => {
-    const totals = db
+    const totals = getDb()
       .prepare(
         `SELECT
            (SELECT COUNT(*) FROM fridges) AS total_fridges,
@@ -489,7 +490,7 @@ function registerIpcHandlers(db) {
       )
       .get();
 
-    const fridgesByType = db
+    const fridgesByType = getDb()
       .prepare(
         `SELECT COALESCE(t.name, '(chưa phân loại)') AS type_name, COUNT(f.id) AS c
          FROM fridges f
@@ -500,7 +501,7 @@ function registerIpcHandlers(db) {
       .all();
 
     // Trường theo số tủ: 0 / 1 / 2 / 3 / 4 / 5+
-    const schoolBuckets = db
+    const schoolBuckets = getDb()
       .prepare(
         `SELECT CASE
                  WHEN c = 0 THEN 0
@@ -534,7 +535,7 @@ function registerIpcHandlers(db) {
 
   // Kiểm tra trùng mã QR (cảnh báo trên giao diện)
   ipcMain.handle('fridges:checkQrDuplicate', (_e, qr, excludeId = 0) => {
-    const row = db
+    const row = getDb()
       .prepare('SELECT id FROM fridges WHERE qr_code = ? COLLATE NOCASE AND id != ?')
       .get(String(qr || '').trim(), Number(excludeId));
     return !!row;
@@ -574,7 +575,7 @@ function registerIpcHandlers(db) {
     const ps = Math.max(1, Number(pageSize) || 30);
     const pg = Math.max(1, Number(page) || 1);
 
-    const items = db
+    const items = getDb()
       .prepare(
         `SELECT f.id, f.qr_code, f.fridge_type_id, f.school_id, f.delivery_date, f.notes, f.last_rotation_date,
                 f.qr_image_path, f.fridge_image_path,
@@ -593,7 +594,7 @@ function registerIpcHandlers(db) {
 
   ipcMain.handle('fridges:get', (_e, id) => {
     return (
-      db
+      getDb()
         .prepare(
           `SELECT f.*, t.name AS type_name, s.name AS school_name
            FROM fridges f
@@ -622,7 +623,7 @@ function registerIpcHandlers(db) {
       return { ok: false, message: 'Loại tủ đã chọn không tồn tại.' };
     }
 
-    const info = db
+    const info = getDb()
       .prepare(
         `INSERT INTO fridges (qr_code, fridge_type_id, school_id, delivery_date, notes)
          VALUES (?, ?, ?, ?, ?)`
@@ -727,7 +728,7 @@ function registerIpcHandlers(db) {
 
   // Lịch sử luân chuyển của một tủ (sắp xếp mới → cũ)
   ipcMain.handle('fridges:history', (_e, fridgeId) => {
-    return db
+    return getDb()
       .prepare(
         `SELECT h.id, h.rotation_date, h.reason,
                 sf.name AS from_school_name, st.name AS to_school_name
@@ -895,13 +896,13 @@ function registerIpcHandlers(db) {
       getDb().pragma('wal_checkpoint(TRUNCATE)');
       
       // 2. Tạo bản sao an toàn của database đang chạy bằng hàm backup() của better-sqlite3
-      // Lấy đường dẫn file database đang mở từ db.name
-      const actualDbPath = db.name;
-      const tempDbPath = '/tmp/backup_data.db';
-      getDb().backup(tempDbPath); // An toàn, không bị khóa file, tự động xử lý WAL
+      const tempDbPath = path.join(os.tmpdir(), 'backup_data_' + Date.now() + '.db');
+      await getDb().backup(tempDbPath);
       
       // 3. Thêm bản sao data.db vào zip gốc (đặt thẳng tên file data.db ở thư mục gốc)
-      zip.addLocalFile(tempDbPath, '', 'data.db');
+      if (fs.existsSync(tempDbPath)) {
+        zip.addLocalFile(tempDbPath, '', 'data.db');
+      }
       
       // 4. Thêm toàn bộ uploads/
       const uploadsPath = getUploadsDir();
@@ -910,7 +911,9 @@ function registerIpcHandlers(db) {
       }
       
       // 5. Dọn file tạm
-      fs.unlinkSync(tempDbPath);
+      if (fs.existsSync(tempDbPath)) {
+        fs.unlinkSync(tempDbPath);
+      }
       
       const zipBuffer = zip.toBuffer();
       return { ok: true, data: zipBuffer.toString('base64') };
