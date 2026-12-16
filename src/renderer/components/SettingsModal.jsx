@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
-import { X, Lock, LockOpen, Pencil, Trash2, Plus, ChevronRight } from 'lucide-react';
+import { X, Lock, LockOpen, Pencil, Trash2, Plus, ChevronRight, Snowflake, School, BarChart3 } from 'lucide-react';
 import Modal from './Modal';
 
-export default function SettingsModal({ open, onClose }) {
+export default function SettingsModal({ open, onClose, lockEnabled, onToggleLock }) {
   const [tab, setTab] = useState('types');
   const apiRef = useRef(null);
 
@@ -92,12 +92,14 @@ export default function SettingsModal({ open, onClose }) {
 
   const tabs = [
     { id: 'types', label: 'Loại tủ', icon: <ChevronRight className="w-4 h-4" /> },
+    { id: 'lock', label: 'Khóa bảo vệ', icon: <Lock className="w-4 h-4" /> },
     { id: 'excel', label: 'Excel', icon: <ChevronRight className="w-4 h-4" /> },
     { id: 'backup', label: 'Sao lưu', icon: <ChevronRight className="w-4 h-4" /> },
   ];
 
   return (
     <>
+
       {/* Modal overlay - click outside to close */}
       <div
         className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
@@ -114,7 +116,7 @@ export default function SettingsModal({ open, onClose }) {
             </button>
           </div>
 
-          {/* Tabs - đã bỏ tab PIN */}
+          {/* Tabs */}
           <div className="flex gap-1 mb-5 border-b border-slate-200">
             {tabs.map((t) => (
               <button
@@ -172,31 +174,31 @@ export default function SettingsModal({ open, onClose }) {
                         </button>
                       </div>
                     ) : (
-                      <div className="flex items-center gap-2 text-sm flex-1">
+                      <div className="flex items-center gap-2 text-sm">
                         <span className="font-medium text-slate-800">{t.name}</span>
                         <span className="text-xs text-slate-400">({t.fridgeCount} tủ)</span>
-                        {editingType?.id !== t.id && (
-                          <div className="flex gap-1 ml-auto">
-                            <button
-                              onClick={() => {
-                                setEditingType({ id: t.id, name: t.name });
-                                setEditTypeName(t.name);
-                              }}
-                              className="p-1 text-slate-500 hover:text-blue-600"
-                              title="Đổi tên"
-                            >
-                              <Pencil className="w-4 h-4" />
-                            </button>
-                            <button
-                              onClick={() => deleteType(t)}
-                              disabled={t.fridgeCount > 0}
-                              className="p-1 text-slate-500 hover:text-red-600 disabled:opacity-30 disabled:cursor-not-allowed"
-                              title={t.fridgeCount > 0 ? 'Không thể xóa: còn tủ thuộc loại này' : 'Xóa'}
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        )}
+                      </div>
+                    )}
+                    {editingType?.id !== t.id && (
+                      <div className="flex gap-1">
+                        <button
+                          onClick={() => {
+                            setEditingType({ id: t.id, name: t.name });
+                            setEditTypeName(t.name);
+                          }}
+                          className="p-1 text-slate-500 hover:text-blue-600"
+                          title="Đổi tên"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => deleteType(t)}
+                          disabled={t.fridgeCount > 0}
+                          className="p-1 text-slate-500 hover:text-red-600 disabled:opacity-30 disabled:cursor-not-allowed"
+                          title={t.fridgeCount > 0 ? 'Không thể xóa: còn tủ thuộc loại này' : 'Xóa'}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
                       </div>
                     )}
                   </li>
@@ -216,6 +218,62 @@ export default function SettingsModal({ open, onClose }) {
                 >
                   <Plus className="w-4 h-4" /> Thêm
                 </button>
+              </div>
+            </div>
+          )}
+
+          {/* ---------- Khóa bảo vệ (Toggle đơn giản, không PIN) ---------- */}
+          {tab === 'lock' && (
+            <div className="p-4 bg-slate-50 rounded-lg">
+              <div className="flex items-center justify-between p-3 bg-slate-100 rounded-lg">
+                <div className="flex items-center gap-4">
+                  <div className="flex items-center justify-center">
+                    <div className="flex items-center justify-center ${
+                      lock.enabled ? 'bg-red-100' : 'bg-green-100'
+                    }">
+                      {lock.enabled ? (
+                        <Lock className="w-5 h-5 text-red-500" />
+                      ) : (
+                        <LockOpen className="w-5 h-5 text-green-600" />
+                      )
+                    }
+                    </div>
+                    <div>
+                      <p className="text-lg font-semibold text-slate-900">
+                        {lock.enabled ? 'Đang KHÓA Sửa & Xóa' : 'Đang MỞ khóa Sửa & Xóa'}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        {lock.enabled
+                          ? 'Tất cả nút Sửa và Xóa sẽ bị vô hiệu hóa. Bấm công tắc để mở khóa.'
+                          : 'Nút Sửa và Xóa hoạt động bình thường. Bấm công tắc để khóa lại.'}
+                      </p>
+                    </div>
+                  </div>
+                  {/* Toggle Switch lớn, rõ màu */}
+                  <button
+                    onClick={toggleLock}
+                    className="relative w-20 h-12 rounded-full transition-all duration-200 ${
+                      lock.enabled ? 'bg-red-500' : 'bg-green-500'
+                    } focus:outline-none focus:ring-2 focus:ring-offset-2 ${
+                      lock.enabled ? 'focus:ring-red-500' : 'focus:ring-green-500'
+                    }"
+                    aria-label={lock.enabled ? 'Mở khóa' : 'Khóa'}
+                  >
+                    <span
+                      className="absolute top-1.5 w-9 h-9 rounded-full bg-white shadow-md transition-transform duration-200 ${
+                        lock.enabled ? 'translate-x-9' : 'translate-x-1'
+                      }"
+                    />
+                  </button>
+                </div>
+              </div>
+
+              <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg mb-4">
+                <p className="text-sm text-amber-800">
+                  <strong>Lưu ý:</strong> Chức năng khóa này đơn giản, không yêu cầu mã PIN.
+                  Khi bật khóa, các nút <strong>Sửa</strong> và <strong>Xóa</strong> ở các tab
+                  "Tủ lạnh" và "Điểm trường" sẽ tự động bị mờ và không thể bấm.
+                </p>
               </div>
             </div>
           )}
