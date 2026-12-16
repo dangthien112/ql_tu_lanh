@@ -924,6 +924,8 @@ function registerIpcHandlers(db) {
   // Khôi phục từ file .zip
   ipcMain.handle('backup:restore', async (_e, zipData) => {
     try {
+      const { app } = require('electron');
+      
       // Nhận base64 hoặc ArrayBuffer từ renderer
       let buffer;
       if (Buffer.isBuffer(zipData)) {
@@ -952,7 +954,11 @@ function registerIpcHandlers(db) {
         fs.rmSync(uploadsPath, { recursive: true, force: true });
       }
       
-      // Xóa cũ data.db và các file WAL/SHM cũ
+      // Đóng kết nối database hiện tại và xóa cũ data.db + WAL/SHM
+      if (global.sqliteDb) {
+        global.sqliteDb.close();
+      }
+      
       const dbPath = path.join(getDataRoot(), 'data.db');
       ['data.db', 'data.db-wal', 'data.db-shm'].forEach(f => {
         const fp = path.join(dbPath, f);
@@ -977,14 +983,11 @@ function registerIpcHandlers(db) {
       // Dọn thư mục tạm
       fs.rmSync('/tmp/restore_temp', { recursive: true, force: true });
       
-      // Đóng db và mở lại để app dùng được dữ liệu đã restore
-      if (global.sqliteDb) {
-        global.sqliteDb.close();
-      }
-      global.sqliteDb = initDatabase();
-      registerIpcHandlers(global.sqliteDb);
+      // Khởi động lại app để load dữ liệu mới
+      app.relaunch();
+      app.exit(0);
       
-      return { ok: true, message: 'Khôi phục thành công! Vui lòng khởi động lại ứng dụng.' };
+      return { ok: true, message: 'Khôi phục thành công! Ứng dụng sẽ tự khởi động lại.' };
     } catch (e) {
       console.error('Restore error:', e);
       return { ok: false, message: 'Lỗi khôi phục: ' + e.message };
