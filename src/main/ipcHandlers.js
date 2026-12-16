@@ -8,7 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const sharp = require('sharp');
-const { getDataRoot, getUploadsDir, initDatabase } = require('./db');
+const { getDataRoot, getUploadsDir, initDatabase, reinitDb } = require('./db');
 
 function hashPin(pin) {
   return crypto.createHash('sha256').update(String(pin)).digest('hex');
@@ -924,8 +924,6 @@ function registerIpcHandlers(db) {
   // Khôi phục từ file .zip
   ipcMain.handle('backup:restore', async (_e, zipData) => {
     try {
-      const { app } = require('electron');
-      
       // Nhận base64 hoặc ArrayBuffer từ renderer
       let buffer;
       if (Buffer.isBuffer(zipData)) {
@@ -983,11 +981,10 @@ function registerIpcHandlers(db) {
       // Dọn thư mục tạm
       fs.rmSync('/tmp/restore_temp', { recursive: true, force: true });
       
-      // Khởi động lại app để load dữ liệu mới
-      app.relaunch();
-      app.exit(0);
+      // Khởi động lại Database tại chỗ
+      reinitDb();
       
-      return { ok: true, message: 'Khôi phục thành công! Ứng dụng sẽ tự khởi động lại.' };
+      return { ok: true, message: 'Khôi phục thành công!' };
     } catch (e) {
       console.error('Restore error:', e);
       return { ok: false, message: 'Lỗi khôi phục: ' + e.message };

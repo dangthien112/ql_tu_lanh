@@ -56,6 +56,7 @@ function createWindow() {
 
 app.whenReady().then(() => {
   global.sqliteDb = initDatabase();
+  global.reinitDb = require('./db').reinitDb; // Add reinitDb to global
   registerIpcHandlers(global.sqliteDb);
 
   // Protocol app-img://: renderer gọi api.toLocalUrl('uploads/.../img.jpg')

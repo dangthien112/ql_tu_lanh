@@ -9,6 +9,8 @@ const { app } = require('electron');
 const Database = require('better-sqlite3');
 const { runMigrations } = require('./migrations');
 
+let global_sqliteDb = null; // Global variable để quản lý kết nối
+ 
 /**
  * Trả về thư mục gốc chứa data: dev -> project root, packaged -> thư mục chứa .exe
  */
@@ -18,15 +20,15 @@ function getDataRoot() {
   }
   return path.join(__dirname, '..', '..');
 }
-
+ 
 function getDbPath() {
   return path.join(getDataRoot(), 'data.db');
 }
-
+ 
 function getUploadsDir() {
   return path.join(getDataRoot(), 'uploads');
 }
-
+ 
 function initDatabase() {
   const root = getDataRoot();
   fs.mkdirSync(getUploadsDir(), { recursive: true });
@@ -38,4 +40,15 @@ function initDatabase() {
   return db;
 }
 
-module.exports = { initDatabase, getDataRoot, getDbPath, getUploadsDir };
+/**
+ * Đóng kết nối database cũ và mở lại kết nối mới
+ */
+function reinitDb() {
+  if (global_sqliteDb) {
+    global_sqliteDb.close();
+  }
+  global_sqliteDb = initDatabase();
+  return global_sqliteDb;
+}
+
+module.exports = { initDatabase, reinitDb, getDataRoot, getDbPath, getUploadsDir };
