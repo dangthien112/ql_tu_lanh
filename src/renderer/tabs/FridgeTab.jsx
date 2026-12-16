@@ -17,6 +17,7 @@ import {
   Shuffle,
   History,
 } from 'lucide-react';
+import SchoolCombobox from '../components/SchoolCombobox';
 import Modal from '../components/Modal';
 
 const PAGE_SIZE = 30;
@@ -861,15 +862,21 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1">Điểm trường</label>
-                  <select
+                  <SchoolCombobox
                     value={formSchoolId}
-                    onChange={(e) => setFormSchoolId(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    disabled={lockEnabled}
-                  >
-                    <option value="">Chưa gán trường</option>
-                    {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                  </select>
+                    onChange={setFormSchoolId}
+                    options={schools}
+                    loading={schoolLoading}
+                    onCreateNew={async (name) => {
+                      const result = await apiRef.current?.schools?.create({ name });
+                      if (result?.ok) {
+                        const newSchool = result;
+                        setSchools((prev) => [...prev, newSchool].filter(Boolean));
+                      }
+                      return result;
+                    }}
+                    placeholder="Chọn điểm trường..."
+                  />
                 </div>
               </div>
 
@@ -1128,19 +1135,21 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">Trường đích</label>
-                <select
+                <SchoolCombobox
                   value={rotTargetSchoolId}
-                  onChange={(e) => setRotTargetSchoolId(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  disabled={rotLoading}
-                >
-                  <option value="">-- Chọn trường --</option>
-                  {schools.map((s) => (
-                    <option key={s.id} value={s.id} selected={s.id === rotatingFridge.school_id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setRotTargetSchoolId}
+                  options={schools}
+                  loading={rotLoading}
+                  onCreateNew={async (name) => {
+                    const result = await apiRef.current?.schools?.create({ name });
+                    if (result?.ok) {
+                      const newSchool = result;
+                      setSchools((prev) => [...prev, newSchool].filter(Boolean));
+                    }
+                    return result;
+                  }}
+                  placeholder="Chọn điểm trường..."
+                />
                 {rotTargetSchoolId === rotatingFridge.school_id && (
                   <p className="mt-1 text-xs text-red-500">Trùng với trường hiện tại.</p>
                 )}
