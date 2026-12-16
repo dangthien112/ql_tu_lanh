@@ -192,7 +192,6 @@ async function decodeQrFromBase64(base64) {
     return { ok: false, message: 'Lỗi xử lý dữ liệu ảnh: ' + e.message };
   }
 }
-}
 
 /** Quét QR từ buffer ảnh với sharp -> RGBA 4 kênh chuẩn */
 async function tryDecodeWithZxing(buffer, readBarcodesFromImageData, label) {
