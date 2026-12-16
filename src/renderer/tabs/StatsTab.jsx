@@ -56,23 +56,7 @@ export default function StatsTab() {
     setShowSchoolGroupModal(true);
   };
 
-  // --- Check API ready and load data ---
-  useEffect(() => {
-    if (!window.api) return;
-    const checkReady = setInterval(() => {
-      if (window.api) {
-        clearInterval(checkReady);
-        apiRef.current = window.api;
-        setApiReady(true);
-        loadSchools();
-        loadTypes();
-        loadFridges();
-      }
-    }, 200);
-    setTimeout(() => clearInterval(checkReady), 10000);
-    return () => clearInterval(checkReady);
-  }, [loadSchools, loadTypes, loadFridges]);
-
+  // Load data functions - KHAI BÁO TRƯỚC useEffect
   const loadSchools = useCallback(async () => {
     if (!window.api) return;
     try {
@@ -104,6 +88,23 @@ export default function StatsTab() {
       setLoading(false);
     }
   }, []);
+
+  // --- Check API ready and load data ---
+  useEffect(() => {
+    if (!window.api) return;
+    const checkReady = setInterval(() => {
+      if (window.api) {
+        clearInterval(checkReady);
+        apiRef.current = window.api;
+        setApiReady(true);
+        loadSchools();
+        loadTypes();
+        loadFridges();
+      }
+    }, 200);
+    setTimeout(() => clearInterval(checkReady), 10000);
+    return () => clearInterval(checkReady);
+  }, [loadSchools, loadTypes, loadFridges]);
 
   const statsByType = useMemo(() => {
     return types.map(t => ({
