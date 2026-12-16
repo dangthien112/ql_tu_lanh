@@ -43,6 +43,20 @@
 - `src/preload/preload.js`: chỉ giữ `getLock`, `setLockEnabled`
 - `src/renderer/App.jsx`: truyền lock state đúng cách
 
+✅ **UI/UX & Bug Fixes**:
+- [x] **TailwindCSS load đúng**: `index.css @tailwind`, `main.jsx import`, `tailwind.config.js content paths`
+- [x] **White Screen Fix**: thêm `showForm` và các state còn thiếu vào FridgeTab.jsx
+- [x] **ErrorBoundary**: bọc App để hiển thị thông báo lỗi tiếng Việt thay vì màn hình trắng
+- [x] **DevTools tự động mở**: khi chạy `npm run dev` (ELECTRON_START_URL)
+- [x] **Modal hoạt động**: overlay click-to-close, nút đóng, focus trap
+- [x] **Lock toggle đơn giản (không PIN)**: công tắc lớn màu xanh/đỏ, feedback trực quan
+- [x] **UI/UX**: Nút Cài đặt trên header hiển thị trạng thái khóa
+
+✅ **Git commit & push**:
+- [x] Commit: "Giai đoạn 3: Hoàn thiện UI với TailwindCSS, Lock toggle đơn giản, Modal chuẩn"
+- [x] Push lên GitHub
+- [x] File báo cáo: `REPORT.md` đã tạo mới
+
 ## 2. Đã push lên GitHub
 
 - **Commit**: "Giai đoạn 3: Hoàn thiện UI với TailwindCSS, Lock toggle đơn giản, Modal chuẩn"
@@ -57,7 +71,7 @@
 
 ## 4. Tóm tắt
 
-✅ Tất cả UI đã hoàn thiện theo yêu cầu:
+✅ **Tất cả UI đã hoàn thiện theo yêu cầu**:
 - TailwindCSS load đúng
 - Modal hoạt động
 - Lock toggle đơn giản (không PIN)

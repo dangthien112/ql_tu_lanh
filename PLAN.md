@@ -120,6 +120,7 @@
 ### 3.6. Git commit & push
 - [x] Commit: "Giai đoạn 3: Hoàn thiện UI với TailwindCSS, Lock toggle đơn giản, Modal chuẩn"
 - [x] Push lên GitHub
+- [x] Fix White Screen: thêm showForm state, ErrorBoundary, auto-open DevTools
 - [ ] Cảnh báo "Mã QR này đã tồn tại" nếu trùng
 
 ### 3.5. Git commit & push
