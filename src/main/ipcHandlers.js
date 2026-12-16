@@ -146,36 +146,52 @@ async function decodeQrFromBase64(base64) {
   const buf = Buffer.from(raw, 'base64');
   if (!buf.length) return { ok: false, message: 'Không đọc được dữ liệu ảnh.' };
 
-  // 1. Khởi tạo zxing-wasm với file .wasm local (quan trọng cho Electron)
-  let readBarcodesFromImageData;
   try {
-    const zxingModule = await import('zxing-wasm/reader');
-    readBarcodesFromImageData = zxingModule.readBarcodesFromImageData;
-    
-    const fs = require('fs');
-    const path = require('path');
-    const wasmPath = path.join(__dirname, '..', '..', 'node_modules', 'zxing-wasm', 'dist', 'reader', 'zxing_reader.wasm');
-    if (fs.existsSync(wasmPath)) {
-      const wasmBinary = fs.readFileSync(wasmPath);
-      await zxingModule.prepareZXingModule({ overrides: { wasmBinary } });
-      console.log('[QR] zxing-wasm initialized with local WASM:', wasmPath);
-    } else {
-      console.warn('[QR] WASM file not found at:', wasmPath, '- using default CDN load');
+    // 1. Khởi tạo zxing-wasm với file .wasm local (quan trọng cho Electron)
+    let readBarcodesFromImageData;
+    try {
+      const zxingModule = await import('zxing-wasm/reader');
+      readBarcodesFromImageData = zxingModule.readBarcodesFromImageData;
+      
+      const fs = require('fs');
+      const path = require('path');
+      const wasmPath = path.join(__dirname, '..', '..', 'node_modules', 'zxing-wasm', 'dist', 'reader', 'zxing_reader.wasm');
+      if (fs.existsSync(wasmPath)) {
+        const wasmBinary = fs.readFileSync(wasmPath);
+        await zxingModule.prepareZXingModule({ overrides: { wasmBinary } });
+        console.log('[QR] zxing-wasm initialized with local WASM:', wasmPath);
+      } else {
+        console.warn('[QR] WASM file not found at:', wasmPath, '- using default CDN load');
+      }
+    } catch (e) {
+      console.error('[QR] Failed to init zxing-wasm:', e);
+      return { ok: false, message: 'Lỗi khởi tạo bộ đọc QR: ' + e.message };
     }
+
+    // 2. Thử quét toàn ảnh
+    try {
+      const result = await tryDecodeWithZxing(buf, readBarcodesFromImageData, 'full');
+      if (result) return { ok: true, code: result };
+    } catch (e) {
+      console.error('[QR] decode full image failed:', e);
+      return { ok: false, message: 'LOI_QR: ' + e.message };
+    }
+
+    // 3. Thử crop 50% trung tâm + resize 1000px
+    try {
+      const centerResult = await tryDecodeCenterRegion(buf, readBarcodesFromImageData);
+      if (centerResult) return { ok: true, code: centerResult };
+    } catch (e) {
+      console.error('[QR] decode center region failed:', e);
+      return { ok: false, message: 'LOI_QR: ' + e.message };
+    }
+
+    return { ok: true, code: null };
   } catch (e) {
-    console.error('[QR] Failed to init zxing-wasm:', e);
-    return { ok: false, message: 'Lỗi khởi tạo bộ đọc QR: ' + e.message };
+    console.error('LOI_QR:', e);
+    return { ok: false, message: 'Lỗi xử lý dữ liệu ảnh: ' + e.message };
   }
-
-  // 2. Thử quét toàn ảnh
-  const result = await tryDecodeWithZxing(buf, readBarcodesFromImageData, 'full');
-  if (result) return { ok: true, code: result };
-
-  // 3. Thử crop 50% trung tâm + resize 1000px
-  const centerResult = await tryDecodeCenterRegion(buf, readBarcodesFromImageData);
-  if (centerResult) return { ok: true, code: centerResult };
-
-  return { ok: true, code: null };
+}
 }
 
 /** Quét QR từ buffer ảnh với sharp -> RGBA 4 kênh chuẩn */
@@ -722,7 +738,7 @@ function registerIpcHandlers(db) {
     }
   });
 
-  // Đọc mã QR từ ảnh (base64): sharp xoay/đen trắng/tăng tương phản + jsQR
+  // Đọc mã QR từ ảnh (base64): dùng zxing-wasm (tryHarder, tryRotate, tryInvert) + sharp RGBA
   ipcMain.handle('fridges:readQrFromImage', async (_e, base64) => {
     console.log('[MAIN] fridges:readQrFromImage called, base64 length:', base64?.length || 0);
     try {
