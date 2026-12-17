@@ -10,13 +10,11 @@
     "start": "npm run build:vite && electron .",
     "postinstall": "electron-rebuild -f -w better-sqlite3,sharp",
     "rebuild": "electron-rebuild -f -w better-sqlite3,sharp",
-    "build:win": "npm run build:vite && electron-builder --win",
-    "build": "npm run build:vite && electron-builder"
+    "build:win": "npm run build:vite && electron-builder --win"
   },
   "dependencies": {
     "adm-zip": "^0.5.14",
     "better-sqlite3": "^11.10.0",
-    "jsqr": "^1.4.0",
     "lucide-react": "^0.446.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
@@ -35,46 +33,5 @@
     "tailwindcss": "^3.4.6",
     "vite": "^5.3.5",
     "wait-on": "^7.2.0"
-  },
-  "build": {
-    "appId": "com.ql-tulanh.app",
-    "productName": "Quản Lý Tủ Lạnh",
-    "copyright": "Copyright © 2026",
-    "directories": {
-      "output": "release",
-      "buildResources": "build"
-    },
-    "files": [
-      "dist/**/*",
-      "src/main/**/*",
-      "src/preload/**/*",
-      "package.json"
-    ],
-    "asar": true,
-    "asarUnpack": [
-      "node_modules/better-sqlite3/**/*",
-      "node_modules/sharp/**/*",
-      "node_modules/@img/**/*",
-      "node_modules/zxing-wasm/**/*"
-    ],
-    "win": {
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        }
-      ]
-    },
-    "nsis": {
-      "artifactName": "QuanLyTuLanh-Setup.exe",
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "Quản lý Tủ lạnh"
-    }
-  },
-  "publish": null
+  }
 }

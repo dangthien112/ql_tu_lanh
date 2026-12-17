@@ -57,9 +57,6 @@ contextBridge.exposeInMainWorld('api', {
   settings: {
     getLock: () => invoke('settings:getLock'),
     setLockEnabled: (enabled) => invoke('settings:setLockEnabled', enabled),
-    setPin: (pin) => invoke('settings:setPin', pin),
-    verifyPin: (pin) => invoke('settings:verifyPin', pin),
-    changePin: (oldPin, newPin) => invoke('settings:changePin', oldPin, newPin),
   },
 
   // Backup / Restore

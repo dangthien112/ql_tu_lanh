@@ -1,9 +1,8 @@
 const path = require('node:path');
+const { getDataRoot } = require('./db');
 
 function runMigrations(db) {
-  const projectRoot = path.join(__dirname, '..', '..');
-  const uploadsDir = path.join(projectRoot, 'uploads');
-  require('node:fs').mkdirSync(uploadsDir, { recursive: true });
+  const dataRoot = getDataRoot();
 
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');

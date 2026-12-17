@@ -107,7 +107,6 @@ async function handleFridgeImages(db, id, data, newQr, newSchoolId) {
     if (oldRel === newRel) return oldRel;
     if (fs.existsSync(newAbs)) { try { fs.unlinkSync(newAbs); } catch { } }
     fs.renameSync(oldAbs, newAbs);
-    removeImageFiles([]);
     const oldDir = path.dirname(oldAbs);
     try {
       if (oldDir.startsWith(getUploadsDir()) && fs.existsSync(oldDir) && fs.readdirSync(oldDir).length === 0) {
@@ -120,8 +119,15 @@ async function handleFridgeImages(db, id, data, newQr, newSchoolId) {
   };
 
   if (oldQr && oldQr !== newQr && (qrCur || frCur)) {
-    if (qrCur) qrPath = ensureMoved(qrCur, qrFileName);
-    if (frCur) frPath = ensureMoved(frCur, fridgeFileName);
+    if (data.qr_image_base64) {
+      qrPath = await saveCompressedImage(dir, data.qr_image_base64, qrFileName);
+      if (qrCur && path.dirname(qrCur) !== dirRel) removeImageFiles([qrCur]);
+    } else if (qrCur) qrPath = ensureMoved(qrCur, qrFileName);
+
+    if (data.fridge_image_base64) {
+      frPath = await saveCompressedImage(dir, data.fridge_image_base64, fridgeFileName);
+      if (frCur && path.dirname(frCur) !== dirRel) removeImageFiles([frCur]);
+    } else if (frCur) frPath = ensureMoved(frCur, fridgeFileName);
   } else {
     if (data.qr_image_base64) {
       qrPath = await saveCompressedImage(dir, data.qr_image_base64, qrFileName);
@@ -166,7 +172,6 @@ async function decodeQrFromBase64(base64) {
       if (result) return { ok: true, code: result };
     } catch (e) {
       console.error('[QR] decode full image failed:', e);
-      return { ok: false, message: 'LOI_QR: ' + e.message };
     }
 
     try {
@@ -174,9 +179,9 @@ async function decodeQrFromBase64(base64) {
       if (centerResult) return { ok: true, code: centerResult };
     } catch (e) {
       console.error('[QR] decode center region failed:', e);
-      return { ok: false, message: 'LOI_QR: ' + e.message };
     }
-    return { ok: true, code: null };
+    // Cả hai bước đều lỗi -> trả về {ok: false}
+    return { ok: false, message: 'Không đọc được mã QR từ ảnh.' };
   } catch (e) {
     console.error('LOI_QR:', e);
     return { ok: false, message: 'Lỗi xử lý dữ liệu ảnh: ' + e.message };
@@ -267,8 +272,59 @@ function registerIpcHandlers(db) {
 
   removeHandler('schools:update'); ipcMain.handle('schools:update', (_e, id, data = {}) => {
     if (!data.name || !String(data.name).trim()) return { ok: false, message: 'Tên điểm trường không được để trống.' };
-    const result = getDb().prepare('UPDATE schools SET name = ?, location = ?, google_maps_url = ? WHERE id = ?').run(String(data.name).trim(), data.location || '', data.google_maps_url || '', Number(id));
-    return result.changes > 0 ? { ok: true } : { ok: false, message: 'Không tìm thấy điểm trường để cập nhật.' };
+    
+    const schoolId = Number(id);
+    const currentRow = getDb().prepare('SELECT name FROM schools WHERE id = ?').get(schoolId);
+    if (!currentRow) return { ok: false, message: 'Không tìm thấy điểm trường để cập nhật.' };
+    
+    const oldName = currentRow.name;
+    const oldSlug = slugify(oldName);
+    const newName = String(data.name).trim();
+    const newSlug = slugify(newName);
+    const nameChanged = oldSlug !== newSlug;
+    
+    getDb().prepare('UPDATE schools SET name = ?, location = ?, google_maps_url = ? WHERE id = ?').run(newName, data.location || '', data.google_maps_url || '', schoolId);
+    
+    // Nếu tên trường đổi, cập nhật thư mục ảnh và đường dẫn trong tủ
+    if (nameChanged) {
+      const oldUploadsDir = path.join(getUploadsDir(), oldSlug);
+      const newUploadsDir = path.join(getUploadsDir(), newSlug);
+      
+      // Đổi tên thư mục nếu tồn tại
+      if (fs.existsSync(oldUploadsDir) && !fs.existsSync(newUploadsDir)) {
+        fs.renameSync(oldUploadsDir, newUploadsDir);
+      } else if (fs.existsSync(oldUploadsDir) && fs.existsSync(newUploadsDir)) {
+        // Nếu cả hai tồn tại, dịch chuyển nội dung
+        const files = fs.readdirSync(oldUploadsDir, { withFileTypes: true, recursive: true });
+        for (const file of files) {
+          const src = path.join(file.parentPath || oldUploadsDir, file.name);
+          const dest = path.join(newUploadsDir, file.name);
+          fs.mkdirSync(path.dirname(dest), { recursive: true });
+          fs.copyFileSync(src, dest);
+        }
+        fs.rmSync(oldUploadsDir, { recursive: true, force: true });
+      }
+      
+      // Cập nhật đường dẫn ảnh cho các tủ thuộc trường
+      const fridges = getDb().prepare('SELECT id, qr_image_path, fridge_image_path FROM fridges WHERE school_id = ?').all(schoolId);
+      for (const f of fridges) {
+        const qrPath = f.qr_image_path;
+        const frPath = f.fridge_image_path;
+        let newQrPath = '';
+        let newFrPath = '';
+        if (qrPath.startsWith(oldSlug + '/')) {
+          newQrPath = qrPath.replace(oldSlug + '/', newSlug + '/');
+        }
+        if (frPath.startsWith(oldSlug + '/')) {
+          newFrPath = frPath.replace(oldSlug + '/', newSlug + '/');
+        }
+        if (newQrPath || newFrPath) {
+          getDb().prepare('UPDATE fridges SET qr_image_path = ?, fridge_image_path = ?, updated_at = datetime(\'now\') WHERE id = ?').run(newQrPath, newFrPath, f.id);
+        }
+      }
+    }
+    
+    return { ok: true };
   });
 
   removeHandler('schools:delete'); ipcMain.handle('schools:delete', (_e, id) => {
@@ -307,6 +363,8 @@ function registerIpcHandlers(db) {
   removeHandler('types:update'); ipcMain.handle('types:update', (_e, id, name) => {
     name = String(name || '').trim();
     if (!name) return { ok: false, message: 'Tên loại tủ không được để trống.' };
+    const exists = getDb().prepare('SELECT id FROM fridge_types WHERE name = ? COLLATE NOCASE AND id != ?').get(name, Number(id));
+    if (exists) return { ok: false, message: `Loại tủ "${name}" đã tồn tại.` };
     const result = getDb().prepare('UPDATE fridge_types SET name = ? WHERE id = ?').run(name, Number(id));
     return result.changes > 0 ? { ok: true } : { ok: false, message: 'Không tìm thấy loại tủ để cập nhật.' };
   });
@@ -327,8 +385,14 @@ function registerIpcHandlers(db) {
     const totals = getDb().prepare(`SELECT (SELECT COUNT(*) FROM fridges) AS total_fridges, (SELECT COUNT(*) FROM schools) AS total_schools, (SELECT COUNT(*) FROM fridge_types) AS total_types`).get();
     const fridgesByType = getDb().prepare(`SELECT COALESCE(t.name, '(chưa phân loại)') AS type_name, COUNT(f.id) AS c FROM fridges f LEFT JOIN fridge_types t ON t.id = f.fridge_type_id GROUP BY COALESCE(t.id, 0) ORDER BY c DESC, type_name COLLATE NOCASE ASC`).all();
     const schoolBuckets = getDb().prepare(`SELECT CASE WHEN c = 0 THEN 0 WHEN c = 1 THEN 1 WHEN c = 2 THEN 2 WHEN c = 3 THEN 3 WHEN c = 4 THEN 4 ELSE 5 END AS bucket, COUNT(*) AS c FROM (SELECT s.id, (SELECT COUNT(*) FROM fridges f WHERE f.school_id = s.id) AS c FROM schools s) GROUP BY bucket ORDER BY bucket ASC`).all();
-    const schoolsByCount = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
-    schoolBuckets.forEach(b => schoolsByCount[b.bucket] = b.c);
+    const schoolsByCount = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, '5+': 0 };
+    schoolBuckets.forEach(b => {
+      if (b.bucket === 5) {
+        schoolsByCount['5+'] = (schoolsByCount['5+'] || 0) + b.c;
+      } else {
+        schoolsByCount[b.bucket] = b.c;
+      }
+    });
     return { totalFridges: totals.total_fridges, totalSchools: totals.total_schools, totalTypes: totals.total_types, fridgesByType, schoolsByCount };
   });
 
@@ -401,8 +465,12 @@ function registerIpcHandlers(db) {
       const fridge = getDb().prepare('SELECT * FROM fridges WHERE id = ?').get(fridgeId); if (!fridge) return { ok: false, message: 'Tu lanh khong ton tai.' };
       const school = getDb().prepare('SELECT * FROM schools WHERE id = ?').get(targetSchoolId); if (!school) return { ok: false, message: 'Truong dich khong ton tai.' };
       const oldSchoolId = fridge.school_id;
-      getDb().prepare("UPDATE fridges SET school_id = ?, last_rotation_date = ?, updated_at = datetime('now') WHERE id = ?").run(targetSchoolId, rotationDate, fridgeId);
-      getDb().prepare('INSERT INTO rotation_history (fridge_id, from_school_id, to_school_id, rotation_date, reason) VALUES (?, ?, ?, ?, ?)').run(fridgeId, oldSchoolId, targetSchoolId, rotationDate, reason);
+      
+      await getDb().transaction(() => {
+        getDb().prepare("UPDATE fridges SET school_id = ?, last_rotation_date = ?, updated_at = datetime('now') WHERE id = ?").run(targetSchoolId, rotationDate, fridgeId);
+        getDb().prepare('INSERT INTO rotation_history (fridge_id, from_school_id, to_school_id, rotation_date, reason) VALUES (?, ?, ?, ?, ?)').run(fridgeId, oldSchoolId, targetSchoolId, rotationDate, reason);
+      });
+      
       if (fridge.fridge_image_path || fridge.qr_image_path) {
         const oldSchool = getDb().prepare('SELECT name FROM schools WHERE id = ?').get(oldSchoolId);
         const newSchool = getDb().prepare('SELECT name FROM schools WHERE id = ?').get(targetSchoolId);
@@ -443,7 +511,8 @@ function registerIpcHandlers(db) {
             console.log(`[MOVE_IMG] Đã xóa thư mục trường cũ rỗng: ${oldSchoolFolderPath}`);
           }
         }
-      }
+      });
+      
       return { ok: true, message: 'Luuan chuyen thanh cong.' };
     } catch (error) { console.error('Transfer error:', error); return { ok: false, message: 'Loi he thong: ' + (error?.message || error) }; }
   });
@@ -489,16 +558,22 @@ function registerIpcHandlers(db) {
       if (global.sqliteDb) global.sqliteDb.close();
 
       const dbPath = path.join(getDataRoot(), 'data.db');
-      ['data.db', 'data.db-wal', 'data.db-shm'].forEach(f => { const fp = path.join(dbPath, f); if (fs.existsSync(fp)) fs.unlinkSync(fp); });
+      ['data.db', 'data.db-wal', 'data.db-shm'].forEach(f => { const fp = path.join(getDataRoot(), f); if (fs.existsSync(fp)) fs.unlinkSync(fp); });
 
-      zip.extractAllTo('/tmp/restore_temp', true);
-      const tempDb = '/tmp/restore_temp/data.db';
-      if (fs.existsSync(tempDb)) fs.copyFileSync(tempDb, dbPath);
-      const tempUploads = '/tmp/restore_temp/uploads';
-      if (fs.existsSync(tempUploads)) fs.cpSync(tempUploads, uploadsPath, { recursive: true });
-      fs.rmSync('/tmp/restore_temp', { recursive: true, force: true });
+      const tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'qltl-restore-'));
+      const tempDb = path.join(tempDir, 'data.db');
+      try {
+        zip.extractAllTo(tempDir, true);
+        if (fs.existsSync(tempDb)) fs.copyFileSync(tempDb, dbPath);
+        const tempUploads = path.join(tempDir, 'uploads');
+        if (fs.existsSync(tempUploads)) fs.cpSync(tempUploads, uploadsPath, { recursive: true });
+      } finally {
+        // Xóa thư mục tạm dù có lỗi
+        await fs.promises.rm(tempDir, { recursive: true, force: true });
+      }
 
       reinitDb();
+      global.sqliteDb = getDb();
       return { ok: true, message: 'Khôi phục thành công!' };
     } catch (e) { console.error('Restore error:', e); return { ok: false, message: 'Lỗi khôi phục: ' + e.message }; }
   });
@@ -557,34 +632,53 @@ function registerIpcHandlers(db) {
       const workbook = XLSX.read(buf, { type: 'buffer', codepage: 65001 });
       const data = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { header: 1 });
       if (!data || data.length < 2) return { ok: false, message: 'File Excel không có dữ liệu.' };
+      
       const schools = getDb().prepare('SELECT id, name FROM schools').all();
       const types = getDb().prepare('SELECT id, name FROM fridge_types').all();
-      let count = 0;
-      for (const row of data.slice(1)) {
-        if (!row[0]) continue;
-        const qrCode = String(row[0] || '').trim();
-        const typeName = row[1] ? String(row[1]).trim() : null;
-        const schoolName = row[2] ? String(row[2]).trim() : null;
-        const deliveryDate = row[3] ? String(row[3]).trim() : null;
-        const notes = row[4] ? String(row[4]).trim() : null;
-        let typeId = null;
-        if (typeName) {
-          let type = types.find(t => t.name === typeName);
-          if (!type) {
-            type = getDb().prepare('INSERT INTO fridge_types(name) VALUES(?)').run(typeName);
-            typeId = getDb().prepare('SELECT last_insert_rowid() as id').get().id;
-          } else typeId = type.id;
+      
+      let totalCount = 0;
+      let skippedCount = 0;
+      
+      const db = getDb();
+      
+      await db.transaction(async (tx) => {
+        for (const row of data.slice(1)) {
+          if (!row[0]) continue;
+          const qrCode = String(row[0] || '').trim();
+          const typeName = row[1] ? String(row[1]).trim() : null;
+          const schoolName = row[2] ? String(row[2]).trim() : null;
+          const deliveryDate = row[3] ? String(row[3]).trim() : null;
+          const notes = row[4] ? String(row[4]).trim() : null;
+          
+          let typeId = null;
+          if (typeName) {
+            let type = types.find(t => t.name.toLowerCase() === typeName.toLowerCase());
+            if (!type) {
+              const r = tx.prepare('INSERT INTO fridge_types(name) VALUES(?)').run(typeName);
+              typeId = Number(r.lastInsertRowid);
+            } else typeId = type.id;
+          }
+          
+          let schoolId = null;
+          if (schoolName) {
+            let school = schools.find(s => s.name.toLowerCase() === schoolName.toLowerCase());
+            if (!school) {
+              const r = tx.prepare('INSERT INTO schools(name) VALUES(?)').run(schoolName);
+              schoolId = Number(r.lastInsertRowid);
+            } else schoolId = school.id;
+          }
+          
+          const insertRes = tx.prepare('INSERT OR IGNORE INTO fridges(qr_code, fridge_type_id, school_id, delivery_date, notes) VALUES(?, ?, ?, ?, ?)').run(qrCode, typeId, schoolId, deliveryDate, notes || null);
+          
+          if (insertRes.changes > 0) {
+            totalCount++;
+          } else {
+            skippedCount++; // Bỏ qua dòng trùng (do INSERT OR IGNORE)
+          }
         }
-        let schoolId = null;
-        if (schoolName) {
-          let school = schools.find(s => s.name === schoolName);
-          if (!school) school = getDb().prepare('INSERT INTO schools(name) VALUES(?)').run(schoolName);
-          schoolId = school.id;
-        }
-        getDb().prepare('INSERT INTO fridges(qr_code, fridge_type_id, school_id, delivery_date, notes) VALUES(?, ?, ?, ?, ?)').run(qrCode, typeId, schoolId, deliveryDate, notes || null);
-        count++;
-      }
-      return { ok: true, count };
+      });
+      
+      return { ok: true, count: totalCount, skipped: skippedCount };
     } catch (e) { console.error('Excel import fridges error:', e); return { ok: false, message: 'Lỗi nhập Excel: ' + e.message }; }
   });
 

@@ -663,6 +663,10 @@ export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
                           alert('Lỗi đọc file backup');
                           return;
                         }
+                        // Xác nhận trước khi khôi phục
+                        if (!window.confirm('Khôi phục sẽ xóa toàn bộ dữ liệu hiện có và thay bằng file sao lưu. Tiếp tục?')) {
+                          return;
+                        }
                         const result = await restoreFromZip(base64);
                         if (result?.ok) {
                           setMsg({ text: 'Khôi phục dữ liệu thành công!', type: 'success' });

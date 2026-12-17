@@ -1,22 +1,39 @@
-appId: com.qltulanh.app
+appId: com.ql-tulanh.app
 productName: QuanLyTuLanh
-copyright: "Copyright © 2024"
+copyright: "Copyright © 2026"
+
 directories:
   output: release
-  buildResources: assets
+  buildResources: build
+
 files:
   - dist/**/*
   - src/main/**/*
   - src/preload/**/*
   - package.json
+
+asar: true
+
 asarUnpack:
-  - "**/node_modules/better-sqlite3/**"
-  - "**/node_modules/sharp/**"
+  - "node_modules/better-sqlite3/**/*"
+  - "node_modules/sharp/**/*"
+  - "node_modules/@img/**/*"
+  - "node_modules/zxing-wasm/**/*"
+
 win:
   target:
-    - target: dir
+    - target: nsis
       arch:
         - x64
-  artifactName: ${productName}-${version}.${ext}
-  icon: assets/icon.ico
-nsis: false
+  artifactName: QuanLyTuLanh-Setup-${version}.${ext}
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: "Quản lý Tủ lạnh"
+  artifactName: QuanLyTuLanh-Setup-${version}.${ext}
+
+publish: null

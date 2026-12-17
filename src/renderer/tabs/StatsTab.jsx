@@ -149,7 +149,6 @@ export default function StatsTab() {
                 <tr key={s.id} className="hover:bg-slate-50">
                   <td className="px-4 py-2 text-sm">{s.name}</td>
                   <td className="px-4 py-2 text-sm text-slate-600">{schoolFridgeCounts[s.id] || 0}</td>
-                  <td className="px-4 py-2 text-sm text-slate-500">{s.qr_code || '-'}</td>
                 </tr>
               ))}
             </tbody>
