@@ -377,8 +377,8 @@ function registerIpcHandlers(db) {
   });
 
   // ============ CÀI ĐẶT & Khóa (settings) ============
-  removeHandler('settings:getLock'); ipcMain.handle('settings:getLock', () => ({ enabled: getSetting(db, 'lock_enabled') === '1', hasPin: false }));
-  removeHandler('settings:setLockEnabled'); ipcMain.handle('settings:setLockEnabled', (_e, enabled) => { setSetting(db, 'lock_enabled', enabled ? '1' : '0'); return { ok: true }; });
+  removeHandler('settings:getLock'); ipcMain.handle('settings:getLock', () => ({ enabled: getSetting('lock_enabled') === '1', hasPin: false }));
+  removeHandler('settings:setLockEnabled'); ipcMain.handle('settings:setLockEnabled', (_e, enabled) => { setSetting('lock_enabled', enabled ? '1' : '0'); return { ok: true }; });
 
   // ============ THỐNG KÊ (stats) ============
   removeHandler('stats:overview'); ipcMain.handle('stats:overview', () => {
@@ -522,6 +522,7 @@ function registerIpcHandlers(db) {
             console.log(`[MOVE_IMG] Đã xóa thư mục trường cũ rỗng: ${oldSchoolFolderPath}`);
           }
         }
+      }
       
       return { ok: true, message: 'Luuan chuyen thanh cong.' };
     } catch (error) { console.error('Transfer error:', error); return { ok: false, message: 'Loi he thong: ' + (error?.message || error) }; }

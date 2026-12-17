@@ -31,6 +31,14 @@ jobs:
       - name: Rebuild native modules for Electron
         run: npx electron-builder install-app-deps
 
+      - name: Kiểm tra cú pháp main process
+        shell: bash
+        run: |
+          for f in src/main/*.js src/preload/*.js; do
+            node --check "$f" || { echo "SYNTAX FAIL: $f"; exit 1; }
+          done
+          echo "Syntax OK"
+
       - name: Build renderer
         run: npm run build:vite
 
