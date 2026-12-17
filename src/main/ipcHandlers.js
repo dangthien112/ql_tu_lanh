@@ -696,24 +696,42 @@ function registerIpcHandlers(db) {
       getDb().prepare('DELETE FROM fridges WHERE id = ?').run(Number(id));
 
       // 3. Dọn dẹp file ảnh và thư mục
-      // Xóa file ảnh riêng lẻ nếu tồn tại
-      if (f.qr_image_path && fs.existsSync(path.join(getDataRoot(), f.qr_image_path))) {
-        fs.unlinkSync(path.join(getDataRoot(), f.qr_image_path));
-      }
-      if (f.fridge_image_path && fs.existsSync(path.join(getDataRoot(), f.fridge_image_path))) {
-        fs.unlinkSync(path.join(getDataRoot(), f.fridge_image_path));
-      }
+      const qrPath = f.qr_image_path;
+      const frPath = f.fridge_image_path;
 
-      // Xóa thư mục rỗng từ trong ra ngoài (chỉ trong uploads/)
-      const dirs = new Set();
-      if (f.qr_image_path) dirs.add(path.dirname(f.qr_image_path));
-      if (f.fridge_image_path) dirs.add(path.dirname(f.fridge_image_path));
+      // Xác định đường dẫn tuyệt đối và thư mục chứa QR/Fridge
+      const qrAbsPath = qrPath ? path.join(getDataRoot(), qrPath) : null;
+      const frAbsPath = frPath ? path.join(getDataRoot(), frPath) : null;
+      
+      const fridgeDir = qrAbsPath ? path.dirname(qrAbsPath) : (frAbsPath ? path.dirname(frAbsPath) : null);
+      const schoolId = f.school_id;
 
-      for (const dir of Array.from(dirs).sort((a, b) => b.length - a.length)) {
+      if (fridgeDir) {
+        // 2. Xóa nguyên cả thư mục [Mã_QR] đó
         try {
-          if (!dir.startsWith(getUploadsDir())) continue;
-          if (fs.existsSync(dir) && fs.readdirSync(dir).length === 0) fs.rmdirSync(dir);
-        } catch { /* bỏ qua */ }
+          if (fs.existsSync(fridgeDir)) {
+            fs.rmSync(fridgeDir, { recursive: true, force: true });
+            console.log(`[CLEANUP] Đã xóa thư mục tủ: ${fridgeDir}`);
+          }
+        } catch (e) {
+          console.error('[CLEANUP] Lỗi khi xóa thư mục tủ:', e);
+        }
+        
+        // 3. Kiểm tra thư mục của điểm trường cha
+        if (schoolId) {
+          const schoolName = getDb().prepare('SELECT name FROM schools WHERE id = ?').get(schoolId)?.name;
+          const schoolSlug = slugify(schoolName);
+          const schoolDir = path.join(getUploadsDir(), schoolSlug);
+
+          try {
+            if (fs.existsSync(schoolDir) && fs.readdirSync(schoolDir).length === 0) {
+              fs.rmSync(schoolDir, { recursive: true, force: true });
+              console.log(`[CLEANUP] Đã xóa thư mục trường rỗng: ${schoolDir}`);
+            }
+          } catch (e) {
+            console.error('[CLEANUP] Lỗi khi xóa thư mục trường rỗng:', e);
+          }
+        }
       }
     });
 
