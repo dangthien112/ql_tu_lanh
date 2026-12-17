@@ -14,12 +14,12 @@ function hashPin(pin) {
   return crypto.createHash('sha256').update(String(pin)).digest('hex');
 }
 
-function getSetting(db, key) {
+function getSetting(key) {
   const row = getDb().prepare('SELECT value FROM settings WHERE key = ?').get(key);
   return row ? row.value : null;
 }
 
-function setSetting(db, key, value) {
+function setSetting(key, value) {
   getDb().prepare('INSERT OR REPLACE INTO settings(key, value) VALUES(?, ?)').run(key, String(value));
 }
 
@@ -37,7 +37,7 @@ function slugify(name) {
 }
 
 /** Đường dẫn thư mục ảnh của một tủ: uploads/<trường_bỏ_dấu>/<mã_QR>/ */
-function fridgeImageDir(db, schoolId, qrCode) {
+function fridgeImageDir(schoolId, qrCode) {
   let schoolName = '';
   if (schoolId) {
     const row = getDb().prepare('SELECT name FROM schools WHERE id = ?').get(Number(schoolId));
@@ -83,7 +83,7 @@ function removeImageFiles(relPaths) {
 }
 
 /** Xử lý ảnh của tủ sau khi tạo/cập nhật */
-async function handleFridgeImages(db, id, data, newQr, newSchoolId) {
+async function handleFridgeImages(id, data, newQr, newSchoolId) {
   const current = getDb().prepare('SELECT * FROM fridges WHERE id = ?').get(id);
   const oldQr = current?.qr_code || '';
   const dir = fridgeImageDir(db, newSchoolId, newQr);
@@ -424,7 +424,7 @@ function registerIpcHandlers(db) {
     if (typeId && !getDb().prepare('SELECT id FROM fridge_types WHERE id = ?').get(typeId)) return { ok: false, message: 'Loại tủ đã chọn không tồn tại.' };
     const info = getDb().prepare(`INSERT INTO fridges (qr_code, fridge_type_id, school_id, delivery_date, notes) VALUES (?, ?, ?, ?, ?)`).run(qr, typeId, schoolId, data.delivery_date || null, String(data.notes || '').trim());
     const newId = Number(info.lastInsertRowid);
-    try { const images = await handleFridgeImages(db, newId, data, qr, schoolId); getDb().prepare('UPDATE fridges SET qr_image_path = ?, fridge_image_path = ? WHERE id = ?').run(images.qrPath, images.frPath, newId); } catch (e) { 
+    try { const images = await handleFridgeImages(newId, data, qr, schoolId); getDb().prepare('UPDATE fridges SET qr_image_path = ?, fridge_image_path = ? WHERE id = ?').run(images.qrPath, images.frPath, newId); } catch (e) { 
         console.error('[FRIDGES:CREATE] Lỗi xử lý ảnh:', e); 
         getDb().prepare('DELETE FROM fridges WHERE id = ?').run(newId); 
         if (qrPath) fs.unlinkSync(qrPath); 
@@ -438,7 +438,7 @@ function registerIpcHandlers(db) {
     id = Number(id); const current = getDb().prepare('SELECT * FROM fridges WHERE id = ?').get(id); if (!current) return { ok: false, message: 'Không tìm thấy tủ lạnh cần cập nhật.' };
     const qr = String(data.qr_code ?? current.qr_code).trim(); const dup = getDb().prepare('SELECT id FROM fridges WHERE qr_code = ? COLLATE NOCASE AND id != ?').get(qr, id); if (dup) return { ok: false, message: `Mã QR "${qr}" đã tồn tại trong hệ thống.` };
     const schoolId = data.school_id ? Number(data.school_id) : null; const typeId = data.fridge_type_id ? Number(data.fridge_type_id) : null;
-    let images; try { images = await handleFridgeImages(db, id, data, qr, schoolId); } catch { return { ok: false, message: 'Không đọc được ảnh, vui lòng thử file khác.' }; }
+    let images; try { images = await handleFridgeImages(id, data, qr, schoolId); } catch { return { ok: false, message: 'Không đọc được ảnh, vui lòng thử file khác.' }; }
     getDb().prepare(`UPDATE fridges SET qr_code = ?, fridge_type_id = ?, school_id = ?, delivery_date = ?, notes = ?, qr_image_path = ?, fridge_image_path = ?, updated_at = datetime('now') WHERE id = ?`).run(qr, typeId, schoolId, data.delivery_date ?? current.delivery_date, String(data.notes ?? current.notes ?? '').trim(), images.qrPath, images.frPath, id);
     return { ok: true };
   });
