@@ -18,3 +18,8 @@ Thumbs.db
 
 # Môi trường
 .env
+
+# Tài liệu nội bộ - không đưa lên GitHub
+*.md
+*.mmd
+!README.md
