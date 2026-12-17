@@ -52,5 +52,5 @@ jobs:
           gh release create "${GITHUB_REF_NAME}" \
           release/*.exe \
           --title "Quản lý Tủ lạnh ${GITHUB_REF_NAME}" \
-          --notes-file RELEASE_NOTES.md \
+          --generate-notes \
           --verify-tag

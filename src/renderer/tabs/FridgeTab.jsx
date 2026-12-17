@@ -937,7 +937,7 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
                     >
                       {qrImageObjectUrl ? (
                         <div className="relative w-full aspect-square rounded-lg overflow-hidden bg-slate-100">
-                          <img src={qrImageObjectUrl} alt="Ảnh mã QR" className="w-full h-full object-cover" />
+                          <img src={qrImageObjectUrl} alt="Ảnh mã QR" className="w-full h-full object-cover" loading="lazy" />
                           <button
                             onClick={() => {
                               if (qrImageObjectUrl) URL.revokeObjectURL(qrImageObjectUrl);
@@ -1000,7 +1000,7 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
                     >
                       {fridgeImageObjectUrl ? (
                         <div className="relative w-full aspect-square rounded-lg overflow-hidden bg-slate-100">
-                          <img src={fridgeImageObjectUrl} alt="Ảnh tủ lạnh" className="w-full h-full object-cover" />
+                          <img src={fridgeImageObjectUrl} alt="Ảnh tủ lạnh" className="w-full h-full object-cover" loading="lazy" />
                           <button
                             onClick={() => {
                               if (fridgeImageObjectUrl) URL.revokeObjectURL(fridgeImageObjectUrl);

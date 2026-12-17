@@ -8,8 +8,8 @@
     "dev:vite": "vite",
     "build:vite": "vite build",
     "start": "npm run build:vite && electron .",
-    "postinstall": "electron-rebuild -f -w better-sqlite3,sharp",
-    "rebuild": "electron-rebuild -f -w better-sqlite3,sharp",
+    "postinstall": "electron-rebuild -f -w better-sqlite3",
+    "rebuild": "electron-rebuild -f -w better-sqlite3",
     "build:win": "npm run build:vite && electron-builder --win"
   },
   "dependencies": {

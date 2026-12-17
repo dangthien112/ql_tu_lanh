@@ -86,7 +86,7 @@ function removeImageFiles(relPaths) {
 async function handleFridgeImages(id, data, newQr, newSchoolId) {
   const current = getDb().prepare('SELECT * FROM fridges WHERE id = ?').get(id);
   const oldQr = current?.qr_code || '';
-  const dir = fridgeImageDir(db, newSchoolId, newQr);
+  const dir = fridgeImageDir(newSchoolId, newQr);
   const dirRel = path.relative(getDataRoot(), dir).split(path.sep).join('/');
   const qrCur = current?.qr_image_path || '';
   const frCur = current?.fridge_image_path || '';
@@ -226,7 +226,7 @@ async function tryDecodeCenterRegion(buffer, readBarcodesFromImageData) {
 
 function registerIpcHandlers(db) {
   // Helper: xóa handler cũ nếu tồn tại trước khi đăng ký mới
-  const removeHandler = (name) => { try { ipcMain.off(name); } catch { } };
+  const removeHandler = (name) => { try { ipcMain.removeHandler(name); } catch { } };
 
   // ============ KHỎI SỰ DB ============
   removeHandler('db:ping'); ipcMain.handle('db:ping', () => 'pong');
@@ -477,10 +477,10 @@ function registerIpcHandlers(db) {
         return { ok: false, message: 'Không thể luân chuyển về trường hiện tại.' };
       }
       
-      await getDb().transaction(() => {
+      getDb().transaction(() => {
         getDb().prepare("UPDATE fridges SET school_id = ?, last_rotation_date = ?, updated_at = datetime('now') WHERE id = ?").run(targetSchoolId, rotationDate, fridgeId);
         getDb().prepare('INSERT INTO rotation_history (fridge_id, from_school_id, to_school_id, rotation_date, reason) VALUES (?, ?, ?, ?, ?)').run(fridgeId, oldSchoolId, targetSchoolId, rotationDate, reason);
-      });
+      })();
       
       if (fridge.fridge_image_path || fridge.qr_image_path) {
         const oldSchool = getDb().prepare('SELECT name FROM schools WHERE id = ?').get(oldSchoolId);
@@ -522,7 +522,6 @@ function registerIpcHandlers(db) {
             console.log(`[MOVE_IMG] Đã xóa thư mục trường cũ rỗng: ${oldSchoolFolderPath}`);
           }
         }
-      });
       
       return { ok: true, message: 'Luuan chuyen thanh cong.' };
     } catch (error) { console.error('Transfer error:', error); return { ok: false, message: 'Loi he thong: ' + (error?.message || error) }; }
@@ -644,15 +643,14 @@ function registerIpcHandlers(db) {
       const data = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { header: 1 });
       if (!data || data.length < 2) return { ok: false, message: 'File Excel không có dữ liệu.' };
       
-      const schools = getDb().prepare('SELECT id, name FROM schools').all();
-      const types = getDb().prepare('SELECT id, name FROM fridge_types').all();
+      const db = getDb();
+      const schools = db.prepare('SELECT id, name FROM schools').all();
+      const types = db.prepare('SELECT id, name FROM fridge_types').all();
       
       let totalCount = 0;
       let skippedCount = 0;
       
-      const db = getDb();
-      
-      await db.transaction(async (tx) => {
+      const runImport = db.transaction(() => {
         for (const row of data.slice(1)) {
           if (!row[0]) continue;
           const qrCode = String(row[0] || '').trim();
@@ -665,8 +663,9 @@ function registerIpcHandlers(db) {
           if (typeName) {
             let type = types.find(t => t.name.toLowerCase() === typeName.toLowerCase());
             if (!type) {
-              const r = tx.prepare('INSERT INTO fridge_types(name) VALUES(?)').run(typeName);
+              const r = db.prepare('INSERT INTO fridge_types(name) VALUES(?)').run(typeName);
               typeId = Number(r.lastInsertRowid);
+              types.push({ id: typeId, name: typeName });
             } else typeId = type.id;
           }
           
@@ -674,20 +673,21 @@ function registerIpcHandlers(db) {
           if (schoolName) {
             let school = schools.find(s => s.name.toLowerCase() === schoolName.toLowerCase());
             if (!school) {
-              const r = tx.prepare('INSERT INTO schools(name) VALUES(?)').run(schoolName);
+              const r = db.prepare('INSERT INTO schools(name) VALUES(?)').run(schoolName);
               schoolId = Number(r.lastInsertRowid);
+              schools.push({ id: schoolId, name: schoolName });
             } else schoolId = school.id;
           }
           
-          const insertRes = tx.prepare('INSERT OR IGNORE INTO fridges(qr_code, fridge_type_id, school_id, delivery_date, notes) VALUES(?, ?, ?, ?, ?)').run(qrCode, typeId, schoolId, deliveryDate, notes || null);
-          
+          const insertRes = db.prepare('INSERT OR IGNORE INTO fridges(qr_code, fridge_type_id, school_id, delivery_date, notes) VALUES(?, ?, ?, ?, ?)').run(qrCode, typeId, schoolId, deliveryDate, notes || null);
           if (insertRes.changes > 0) {
             totalCount++;
           } else {
-            skippedCount++; // Bỏ qua dòng trùng (do INSERT OR IGNORE)
+            skippedCount++;
           }
         }
       });
+      runImport();
       
       return { ok: true, count: totalCount, skipped: skippedCount };
     } catch (e) { console.error('Excel import fridges error:', e); return { ok: false, message: 'Lỗi nhập Excel: ' + e.message }; }

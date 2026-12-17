@@ -39,6 +39,7 @@ function initDatabase() {
   db = new Database(getDbPath());
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
+  db.pragma('busy_timeout = 5000');
   runMigrations(db);
   return db;
 }

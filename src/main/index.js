@@ -8,7 +8,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { app, BrowserWindow, shell, protocol, net, ipcMain } = require('electron');
+const { app, BrowserWindow, shell, protocol, net, ipcMain, Menu } = require('electron');
 const { initDatabase, getDataRoot, getUploadsDir, reinitDb } = require('./db');
 const { registerIpcHandlers } = require('./ipcHandlers');
 
@@ -54,45 +54,68 @@ function createWindow() {
   }
 }
 
-app.whenReady().then(() => {
-  global.sqliteDb = initDatabase();
-  global.reinitDb = require('./db').reinitDb; // Add reinitDb to global
-  registerIpcHandlers(global.sqliteDb);
-
-  // Protocol app-img://: renderer gọi api.toLocalUrl('uploads/.../img.jpg')
-  // → URL dạng app-img:///<encodeURIComponent(relPath)> → serve file từ thư mục gốc
-  // (data.db + uploads/ luôn nằm CÙNG CẤP với .exe khi đóng gói, ngoài package)
-  const rootDir = getDataRoot();
-  const uploadsDir = getUploadsDir();
-  protocol.handle('app-img', (request) => {
-    try {
-      const prefix = 'app-img://';
-      const idx = request.url.indexOf(prefix);
-      let encoded = idx >= 0 ? request.url.slice(idx + prefix.length) : request.url;
-      encoded = encoded.split(/[?#]/)[0];   // cắt bỏ query/hash nếu có
-      // Sửa: Dùng decodeURIComponent để xử lý tên thư mục có dấu/khoảng trắng
-      const relPath = decodeURIComponent(encoded).replace(/^\/+/, '');
-      const absPath = path.resolve(rootDir, relPath);
-      // Chặn path traversal: chỉ cho phép đọc trong thư mục uploads/
-      if (!absPath.startsWith(uploadsDir + path.sep)) {
-        return new Response('Forbidden', { status: 403 });
-      }
-      if (!fs.existsSync(absPath)) {
-        return new Response('Not Found', { status: 404 });
-      }
-      return net.fetch(pathToFileURL(absPath).toString());
-    } catch {
-      return new Response('Bad Request', { status: 400 });
-    }
+// P1.3: Single Instance Lock
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    const win = BrowserWindow.getAllWindows()[0];
+    if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
   });
+  // ... toàn bộ app.whenReady() hiện có đặt trong nhánh else này
+  app.whenReady().then(() => {
+    // P1.6: Tắt menu mặc định
+    Menu.setApplicationMenu(null);
 
-  createWindow();
+    global.sqliteDb = initDatabase();
+    global.reinitDb = require('./db').reinitDb; // Add reinitDb to global
+    registerIpcHandlers(global.sqliteDb);
 
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    // Protocol app-img://: renderer gọi api.toLocalUrl('uploads/.../img.jpg')
+    // → URL dạng app-img:///<encodeURIComponent(relPath)> → serve file từ thư mục gốc
+    // (data.db + uploads/ luôn nằm CÙNG CẤP với .exe khi đóng gói, ngoài package)
+    const rootDir = getDataRoot();
+    const uploadsDir = getUploadsDir();
+    protocol.handle('app-img', (request) => {
+      try {
+        const prefix = 'app-img://';
+        const idx = request.url.indexOf(prefix);
+        let encoded = idx >= 0 ? request.url.slice(idx + prefix.length) : request.url;
+        encoded = encoded.split(/[?#]/)[0];   // cắt bỏ query/hash nếu có
+        // Sửa: Dùng decodeURIComponent để xử lý tên thư mục có dấu/khoảng trắng
+        const relPath = decodeURIComponent(encoded).replace(/^\/+/, '');
+        const absPath = path.resolve(rootDir, relPath);
+        // Chặn path traversal: chỉ cho phép đọc trong thư mục uploads/
+        if (!absPath.startsWith(uploadsDir + path.sep)) {
+          return new Response('Forbidden', { status: 403 });
+        }
+        if (!fs.existsSync(absPath)) {
+          return new Response('Not Found', { status: 404 });
+        }
+        return net.fetch(pathToFileURL(absPath).toString());
+      } catch {
+        return new Response('Bad Request', { status: 400 });
+      }
+    });
+
+    createWindow();
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
   });
-});
+}
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+  if (process.platform !== 'darwin') {
+    // P1.4: Đóng DB khi ứng dụng thoát
+    try {
+      if (global.sqliteDb) {
+        global.sqliteDb.pragma('wal_checkpoint(TRUNCATE)');
+        global.sqliteDb.close();
+      }
+    } catch (e) { /* ignore */ }
+    app.quit();
+  }
 });
