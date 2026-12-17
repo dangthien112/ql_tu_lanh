@@ -23,13 +23,12 @@ const base64ToArrayBuffer = (base64) => {
 export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
   const [tab, setTab] = useState('types');
   const apiRef = useRef(null);
-
+  
   // Dữ liệu
   const [types, setTypes] = useState([]);
   const [newTypeName, setNewTypeName] = useState('');
   const [editingType, setEditingType] = useState(null);
   const [editTypeName, setEditTypeName] = useState('');
-  const [lock, setLock] = useState({ enabled: false });
   const [msg, setMsg] = useState({ text: '', type: '' });
 
   // Tải danh sách loại tủ
@@ -686,36 +685,6 @@ export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
                 </div>
               </div>
 
-              {/* Nút xóa các trường không có tủ */}
-              <div className="grid grid-cols-2 gap-3 mb-4">
-                <div>
-                  <button
-                    onClick={async () => {
-                      if (!window.api?.schools?.deleteEmpty) return alert("API không sẵn sàng");
-                      const result = await window.api.schools.deleteEmpty();
-                      if (result?.ok) {
-                        alert(result.message || "Đã xóa xong");
-                        window.api?.schools?.refresh?.();
-                      } else {
-                        alert(result?.message || "Lỗi");
-                      }
-                    }}
-                    className="w-full px-3 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 text-sm font-medium"
-                  >
-                    <Trash2 className="w-4 h-4 mr-2 inline" /> Xóa các trường 0 tủ
-                  </button>
-                </div>
-                <div>
-                  <label className="text-xs text-slate-500 block mb-1">Hoặc chọn file để nhập</label>
-                  <div className="flex gap-2">
-                    <input
-                      type="file"
-                      accept=".xlsx,.xls"
-                      className="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm"
-                    />
-                  </div>
-                </div>
-              </div>
               <p className="mt-3 text-xs text-slate-500">
                 File backup sẽ chứa: data.db + thư mục uploads/<br/>
                 <AlertCircle className="w-4 h-4 inline mr-1" /> Lưu ý: Thao tác khôi phục sẽ xóa toàn bộ dữ liệu hiện có

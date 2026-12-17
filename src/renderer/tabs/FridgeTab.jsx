@@ -214,31 +214,6 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
     return () => document.removeEventListener('paste', handlePaste);
   }, [showForm, formQrImageBase64, formFridgeImageBase64]);
 
-  // --- Read QR from image ---
-  const readQrFromImage = async (base64) => {
-    if (!apiRef.current) return;
-    console.log('[FRIDGETAB] readQrFromImage called, base64 length:', base64?.length || 0);
-    setQrReading(true);
-    try {
-      const result = await apiRef.current.fridges.readQrFromImage(base64);
-      if (result?.ok) {
-        console.log('[FRIDGETAB] QR read success, code:', result.code);
-        setQrReadResult({ code: result.code, isDuplicate: result.isDuplicate });
-        if (result.code && !result.isDuplicate) {
-          setFormQrCode(result.code);
-        }
-      } else {
-        console.warn('[FRIDGETAB] QR not found in image:', result?.message || 'no code');
-        setQrReadResult({ code: null, isDuplicate: false, notFound: true });
-      }
-    } catch (e) {
-      console.error('[FRIDGETAB] QR read error:', e);
-      setQrReadResult({ code: null, isDuplicate: false, notFound: true });
-    } finally {
-      setQrReading(false);
-    }
-  };
-
   // --- Handle image file input ---
   const handleImageFile = async (file, which) => {
     if (!file) return;

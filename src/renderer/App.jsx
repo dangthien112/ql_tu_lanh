@@ -24,8 +24,12 @@ export default function App() {
   }, []);
 
   // Notify tabs when lock toggles
-  const toggleLock = () => {
-    setLockEnabled((prev) => !prev);
+  const toggleLock = (newEnabled) => {
+    if (typeof newEnabled === 'boolean') {
+      setLockEnabled(newEnabled);
+    } else {
+      setLockEnabled((prev) => !prev);
+    }
   };
 
   return (

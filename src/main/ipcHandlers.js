@@ -424,7 +424,13 @@ function registerIpcHandlers(db) {
     if (typeId && !getDb().prepare('SELECT id FROM fridge_types WHERE id = ?').get(typeId)) return { ok: false, message: 'Loại tủ đã chọn không tồn tại.' };
     const info = getDb().prepare(`INSERT INTO fridges (qr_code, fridge_type_id, school_id, delivery_date, notes) VALUES (?, ?, ?, ?, ?)`).run(qr, typeId, schoolId, data.delivery_date || null, String(data.notes || '').trim());
     const newId = Number(info.lastInsertRowid);
-    try { const images = await handleFridgeImages(db, newId, data, qr, schoolId); getDb().prepare('UPDATE fridges SET qr_image_path = ?, fridge_image_path = ? WHERE id = ?').run(images.qrPath, images.frPath, newId); } catch (e) { getDb().prepare('DELETE FROM fridges WHERE id = ?').run(newId); return { ok: false, message: 'Không đọc được ảnh, vui lòng thử file khác.' }; }
+    try { const images = await handleFridgeImages(db, newId, data, qr, schoolId); getDb().prepare('UPDATE fridges SET qr_image_path = ?, fridge_image_path = ? WHERE id = ?').run(images.qrPath, images.frPath, newId); } catch (e) { 
+        console.error('[FRIDGES:CREATE] Lỗi xử lý ảnh:', e); 
+        getDb().prepare('DELETE FROM fridges WHERE id = ?').run(newId); 
+        if (qrPath) fs.unlinkSync(qrPath); 
+        if (frPath) fs.unlinkSync(frPath); 
+        return { ok: false, message: 'Không đọc được ảnh, vui lòng thử file khác.' }; 
+    }
     return { ok: true, id: newId };
   });
 
@@ -465,6 +471,11 @@ function registerIpcHandlers(db) {
       const fridge = getDb().prepare('SELECT * FROM fridges WHERE id = ?').get(fridgeId); if (!fridge) return { ok: false, message: 'Tu lanh khong ton tai.' };
       const school = getDb().prepare('SELECT * FROM schools WHERE id = ?').get(targetSchoolId); if (!school) return { ok: false, message: 'Truong dich khong ton tai.' };
       const oldSchoolId = fridge.school_id;
+      
+      // CHẦN: Không cho phép luân chuyển về chính trường hiện tại
+      if (oldSchoolId === targetSchoolId) {
+        return { ok: false, message: 'Không thể luân chuyển về trường hiện tại.' };
+      }
       
       await getDb().transaction(() => {
         getDb().prepare("UPDATE fridges SET school_id = ?, last_rotation_date = ?, updated_at = datetime('now') WHERE id = ?").run(targetSchoolId, rotationDate, fridgeId);
