@@ -682,6 +682,62 @@ function registerIpcHandlers(db) {
     return { ok: true };
   });
 
+
+  // Xóa tủ: xóa bản ghi + file ảnh + lịch sử luân chuyển (bọc trong transaction)
+  ipcMain.handle('fridges:delete', (_e, id) => {
+    const f = getDb().prepare('SELECT * FROM fridges WHERE id = ?').get(Number(id));
+    if (!f) return { ok: false, message: 'Không tìm thấy tủ lạnh.' };
+
+    const qrPath = f.qr_image_path;
+    const frPath = f.fridge_image_path;
+
+    // Xác định đường dẫn tuyệt đối và thư mục chứa QR/Fridge
+    const qrAbsPath = qrPath ? path.join(getDataRoot(), qrPath) : null;
+    const frAbsPath = frPath ? path.join(getDataRoot(), frPath) : null;
+
+    const fridgeDir = qrAbsPath ? path.dirname(qrAbsPath) : (frAbsPath ? path.dirname(frAbsPath) : null);
+
+    // Bắt đầu transaction bằng API của better-sqlite3
+    const deleteTx = getDb().transaction(() => {
+      // 1. Xóa các bản ghi lịch sử luân chuyển liên quan trước (tránh FOREIGN KEY constraint)
+      getDb().prepare('DELETE FROM rotation_history WHERE fridge_id = ?').run(Number(id));
+
+      // 2. Xóa bản ghi tủ sau khi đã xóa lịch sử
+      getDb().prepare('DELETE FROM fridges WHERE id = ?').run(Number(id));
+
+      // 3. Dọn dẹp file ảnh và thư mục
+      if (fridgeDir) {
+        // Xóa nguyên cả thư mục [Mã_QR] đó
+        try {
+          if (fs.existsSync(fridgeDir)) {
+            fs.rmSync(fridgeDir, { recursive: true, force: true });
+            console.log(`[CLEANUP] Đã xóa thư mục tủ: ${fridgeDir}`);
+          }
+        } catch (e) {
+          console.error('[CLEANUP] Lỗi khi xóa thư mục tủ:', e);
+        }
+
+        // Kiểm tra thư mục của điểm trường cha
+        const schoolDir = path.dirname(fridgeDir);
+        try {
+          if (fs.existsSync(schoolDir) && fs.readdirSync(schoolDir).length === 0) {
+            fs.rmSync(schoolDir, { recursive: true, force: true });
+            console.log(`[CLEANUP] Đã xóa thư mục trường rỗng: ${schoolDir}`);
+          }
+        } catch (e) {
+          console.error('[CLEANUP] Lỗi khi xóa thư mục trường rỗng:', e);
+        }
+      }
+    });
+
+    try {
+      deleteTx(); // Execute the transaction
+      return { ok: true, message: 'Đã xóa tủ lạnh.' };
+    } catch (error) {
+      console.error('Lỗi xóa tủ:', error);
+      return { ok: false, message: 'Lỗi khi xóa tủ: ' + (error?.message || error) };
+    }
+  });
   // Xóa tủ: xóa bản ghi + file ảnh + lịch sử luân chuyển (bọc trong transaction)
   ipcMain.handle('fridges:delete', (_e, id) => {
     const f = getDb().prepare('SELECT * FROM fridges WHERE id = ?').get(Number(id));
