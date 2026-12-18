@@ -1,9 +1,6 @@
 const path = require('node:path');
-const { getDataRoot } = require('./db');
 
-function runMigrations(db) {
-  const dataRoot = getDataRoot();
-
+function runMigrations(db, dataRoot) {
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
 

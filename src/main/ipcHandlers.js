@@ -8,7 +8,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const sharp = require('sharp');
-const { getDataRoot, getUploadsDir, initDatabase, reinitDb, getDb } = require('./db');
+const { initDatabase, reinitDb, getDb } = require('./db');
+const { getDataRoot, getUploadsDir } = require('./paths');
 
 function hashPin(pin) {
   return crypto.createHash('sha256').update(String(pin)).digest('hex');

@@ -12,6 +12,22 @@ const { app, BrowserWindow, shell, protocol, net, ipcMain, Menu } = require('ele
 const { initDatabase, getDataRoot, getUploadsDir, reinitDb } = require('./db');
 const { registerIpcHandlers } = require('./ipcHandlers');
 
+// P3: Process crash protection - hiển thị lỗi trong dialog thay vì console
+process.on('uncaughtException', (error) => {
+  console.error('UNCAUGHT EXCEPTION:', error);
+  // Try to show error dialog if app/window is ready
+  try {
+    const { dialog } = require('electron');
+    if (app && typeof app.getVersion === 'function') {
+      dialog.showErrorBox('Lỗi ứng dụng', `Biến lỗi không được xử lý:\n\n${error.message}\n\n${error.stack || ''}`);
+    }
+  } catch (e) {
+    console.error('Could not show error dialog:', e);
+  }
+  app.quit();
+  process.exit(1);
+});
+
 // Dev: Vite server; Prod: file build
 const DEV_SERVER_URL = process.env.ELECTRON_START_URL;
 
