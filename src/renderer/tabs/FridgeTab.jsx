@@ -76,6 +76,9 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
   const [rotationFilter, setRotationFilter] = useState('all');
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  
+  // Map thống kê số tủ theo trường cho dropdown lọc: { '1': n, '2': n, '3': n, '4+': n }
+  const [countBySchoolMap, setCountBySchoolMap] = useState(new Map());
 
   // Lock state: dùng prop từ App nếu có, ngược lại tự load từ API
   const lockEnabled = lockEnabledProp !== undefined ? lockEnabledProp : false;
@@ -107,6 +110,15 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
         window.api.schools.list({ search: '', countFilter: 'all', typeFilter: 'all' }).then(
           (s) => {
             setSchools(s || []);
+            // Build countBySchoolMap for filter dropdown
+            const map = new Map();
+            (s || []).forEach(item => {
+              const count = (item.fridge_count || 0);
+              const key = count > 3 ? '4+' : String(count);
+              if (!map.has(key)) map.set(key, []);
+              map.get(key).push(item);
+            });
+            setCountBySchoolMap(map);
             setSchoolLoading(false);
           }
         ).catch(() => {
@@ -127,7 +139,7 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
     try {
       const data = await apiRef.current.fridges.list({
         search,
-        schoolId: schoolFilter || '',
+        schoolCountFilter: schoolFilter || 'all',
         typeId: typeFilter || '',
         rotation: rotationFilter,
         page,
@@ -560,9 +572,10 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
         <input
           type="text"
-          placeholder="Tìm Mã QR hoặc Ghi chú..."
+          placeholder="Tìm Mã QR, Ghi chú, Tên trường hoặc Lịch sử luân chuyển..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
+          onFocus={(e) => e.target.setSelectionRange(0, 0)}
           className="w-full pl-10 pr-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
         />
       </div>
@@ -572,7 +585,10 @@ export default function FridgeTab({ lockEnabled: lockEnabledProp = false, onTogg
         className="px-3 py-2 border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm min-w-[180px]"
       >
         <option value="">Tất cả trường</option>
-        {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+        {countBySchoolMap.has('1') && <option value="1">Trường có 1 tủ</option>}
+        {countBySchoolMap.has('2') && <option value="2">Trường có 2 tủ</option>}
+        {countBySchoolMap.has('3') && <option value="3">Trường có 3 tủ</option>}
+        {countBySchoolMap.has('4+') && <option value="4+">Trường có 4 tủ trở lên</option>}
       </select>
       <select
         value={typeFilter}

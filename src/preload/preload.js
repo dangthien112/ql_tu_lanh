@@ -25,7 +25,7 @@ contextBridge.exposeInMainWorld('api', {
     rotate: (payload) => invoke('fridges:rotate', payload),
     checkQrDuplicate: (qr, excludeId) => invoke('fridges:checkQrDuplicate', qr, excludeId),
     readQrFromImage: (base64) => invoke('fridges:readQrFromImage', base64),
-    refresh: (filter = {}) => invoke('fridges:list', filter), // NEW: Refresh data
+    countBySchool: () => invoke('fridges:countBySchool'),
   },
 
   // Schools

@@ -401,10 +401,42 @@ function registerIpcHandlers(db) {
   removeHandler('fridges:checkQrDuplicate'); ipcMain.handle('fridges:checkQrDuplicate', (_e, qr, excludeId = 0) => !!getDb().prepare('SELECT id FROM fridges WHERE qr_code = ? COLLATE NOCASE AND id != ?').get(String(qr || '').trim(), Number(excludeId)));
 
   removeHandler('fridges:list'); ipcMain.handle('fridges:list', (_e, filter = {}) => {
-    const { search = '', schoolId = '', typeId = '', rotation = 'all', page = 1, pageSize = 30 } = filter;
+    const { search = '', schoolCountFilter = '', typeId = '', rotation = 'all', page = 1, pageSize = 30 } = filter;
     const where = []; const params = [];
-    if (search) { where.push('(f.qr_code LIKE ? OR f.notes LIKE ?)'); params.push(`%${search}%`, `%${search}%`); }
-    if (schoolId && schoolId !== 'all') { where.push('f.school_id = ?'); params.push(Number(schoolId)); }
+
+    // ===== TÌM KIẾM MỞ RỘNG (khớp BẤT KỲ điều kiện nào - nối bằng OR) =====
+    if (search) {
+      const kw = String(search)
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd').replace(/Đ/g, 'd')
+        .toLowerCase()
+        .trim();
+      if (kw) {
+        const like = `%${kw}%`;
+        where.push(`(
+          strip_accents(f.qr_code) LIKE ?
+          OR strip_accents(COALESCE(f.notes, '')) LIKE ?
+          OR EXISTS (SELECT 1 FROM schools s WHERE s.id = f.school_id AND strip_accents(s.name) LIKE ?)
+          OR EXISTS (SELECT 1 FROM rotation_history rh JOIN schools sf ON sf.id = rh.from_school_id WHERE rh.fridge_id = f.id AND strip_accents(sf.name) LIKE ?)
+          OR EXISTS (SELECT 1 FROM rotation_history rh JOIN schools st ON st.id = rh.to_school_id WHERE rh.fridge_id = f.id AND strip_accents(st.name) LIKE ?)
+        )`);
+        params.push(like, like, like, like, like);
+      }
+    }
+
+    // ===== BỘ LỌC THEO SỐ TỦ CỦA TRƯỜNG =====
+    // 'all' hoặc '' = tất cả; '1','2','3' = đúng N tủ; '4+' = 4 tủ trở lên
+    if (schoolCountFilter && schoolCountFilter !== 'all') {
+      const n = Number(schoolCountFilter);
+      if (!Number.isNaN(n) && n >= 4) {
+        where.push("(SELECT COUNT(*) FROM fridges fc WHERE fc.school_id = f.school_id) >= 4");
+      } else if (!Number.isNaN(n)) {
+        where.push("(SELECT COUNT(*) FROM fridges fc WHERE fc.school_id = f.school_id) = ?");
+        params.push(n);
+      }
+    }
+
     if (typeId && typeId !== 'all') { where.push('f.fridge_type_id = ?'); params.push(Number(typeId)); }
     if (rotation === 'rotated') where.push("f.last_rotation_date IS NOT NULL AND f.last_rotation_date != ''");
     else if (rotation === 'not-rotated') where.push("f.last_rotation_date IS NULL OR f.last_rotation_date = ''");
@@ -708,6 +740,16 @@ function registerIpcHandlers(db) {
   });
 
   removeHandler('shell:openExternal'); ipcMain.handle('shell:openExternal', (_e, url) => { const { shell } = require('electron'); if (url && /^https?:\/\//.test(url)) shell.openExternal(url); return { ok: true }; });
+
+  // ===== THỐNG KÊ SỐ TỦ THEO TRƯỜNG (dùng cho dropdown filter trong FridgeTab) =====
+  removeHandler('fridges:countBySchool'); ipcMain.handle('fridges:countBySchool', () => {
+    return getDb().prepare(`
+      SELECT s.id, s.name, 
+             COALESCE((SELECT COUNT(*) FROM fridges f WHERE f.school_id = s.id), 0) AS fridge_count
+      FROM schools s
+      ORDER BY s.name COLLATE NOCASE ASC
+    `).all();
+  });
 }
 
 module.exports = { registerIpcHandlers };

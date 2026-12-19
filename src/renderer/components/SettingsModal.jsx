@@ -265,7 +265,7 @@ export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
       if (result?.ok) {
         setMsg({ text: `Đã nhập ${result.count} trường${result.skipped ? `, bỏ qua ${result.skipped} dòng trùng` : ''}`, type: 'success' });
         // Tải lại danh sách trường ở tab FridgeTab
-        window.api?.fridges?.refresh?.();
+        window.api?.fridges?.list?.({ search: '' });
       } else {
         setMsg({ text: result?.message || 'Lỗi', type: 'error' });
       }
@@ -291,7 +291,7 @@ export default function SettingsModal({ onClose, lockEnabled, onToggleLock }) {
       if (result?.ok) {
         setMsg({ text: `Đã nhập ${result.count} tủ${result.skipped ? `, bỏ qua ${result.skipped} dòng trùng` : ''}`, type: 'success' });
         // Tải lại dữ liệu tủ
-        window.api?.fridges?.refresh?.();
+        window.api?.fridges?.list?.({ search: '' });
       } else {
         setMsg({ text: result?.message || 'Lỗi', type: 'error' });
       }

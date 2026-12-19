@@ -23,6 +23,24 @@ function initDatabase() {
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   db.pragma('busy_timeout = 5000');
+
+  // Hàm SQL strip_accents: bỏ dấu tiếng Việt + viết thường ("Trường A" -> "truong a")
+  // Dùng cho tìm kiếm không phân biệt hoa thường và bỏ dấu. An toàn, không đổi cấu trúc bảng.
+  if (!db.functions || !db.functions.strip_accents) {
+    try {
+      db.function('strip_accents', (value) =>
+        String(value ?? '')
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/đ/g, 'd')
+          .replace(/Đ/g, 'd')
+          .toLowerCase()
+      );
+    } catch (e) {
+      console.error('[DB] Không đăng ký được hàm strip_accents:', e);
+    }
+  }
+
   runMigrations(db, root);
   return db;
 }
